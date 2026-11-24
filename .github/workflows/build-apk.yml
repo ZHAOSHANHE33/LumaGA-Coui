@@ -54,7 +54,7 @@ jobs:
           set -e
           if [ -f LumaGA-Coui-src.zip ]; then
             echo "==> 检测到源码压缩包，解压后编译"
-            unzip -q LumaGA-Coui-src.zip -d .
+            unzip -q -o LumaGA-Coui-src.zip -d . -x 'LumaGA-Coui/.github/*'
             echo "SRC_DIR=LumaGA-Coui" >> "$GITHUB_ENV"
           elif [ -f app/build.gradle.kts ]; then
             echo "==> 仓库内即为源码，直接编译"
