@@ -79,7 +79,7 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME"
           ls "$ANDROID_HOME/platforms"
           ls "$ANDROID_HOME/build-tools"
-          cd "$SRC_DIR" && ./gradlew --version
+          cd "$SRC_DIR" && chmod +x ./gradlew && ./gradlew --version
 
       - name: Build release APK
         run: |
