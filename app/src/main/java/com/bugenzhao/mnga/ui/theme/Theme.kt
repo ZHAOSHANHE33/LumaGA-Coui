@@ -63,9 +63,9 @@ private fun scheme(accent: Color, dark: Boolean, tintBackground: Boolean = false
             tertiary = blend(accent, Color(0xFFEFB8C8), 0.5f),
             // tintBackground：动态取色时让底色带上壁纸主色的极浅色相，
             // 这是 MD3「整个界面跟着变色」的关键，只换 accent 是看不出来的。
-            background = if (tintBackground) blend(Color(0xFF0A0A0C), accent, 0.07f) else Color(0xFF000000),
+            background = if (tintBackground) blend(Color(0xFF0A0A0C), accent, 0.16f) else Color(0xFF000000),
             onBackground = Color(0xFFF2F2F2),
-            surface = if (tintBackground) blend(Color(0xFF1E1E1E), accent, 0.05f) else Color(0xFF1E1E1E),
+            surface = if (tintBackground) blend(Color(0xFF1E1E1E), accent, 0.10f) else Color(0xFF1E1E1E),
             onSurface = Color(0xFFF2F2F2),
             surfaceBright = Color(0xFF2A2A2A),
             surfaceDim = Color(0xFF121212),
@@ -87,9 +87,9 @@ private fun scheme(accent: Color, dark: Boolean, tintBackground: Boolean = false
             onPrimaryContainer = onContainer,
             secondary = blend(accent, Color(0xFF6B6F76), 0.55f),
             tertiary = blend(accent, Color(0xFFB36B7F), 0.5f),
-            background = if (tintBackground) blend(Color(0xFFF7F8FA), accent, 0.05f) else Color(0xFFF0F1F2),
+            background = if (tintBackground) blend(Color(0xFFFFFFFF), accent, 0.15f) else Color(0xFFF0F1F2),
             onBackground = Color(0xFF1A1A1A),
-            surface = if (tintBackground) blend(Color(0xFFFFFFFF), accent, 0.025f) else Color(0xFFFFFFFF),
+            surface = if (tintBackground) blend(Color(0xFFFFFFFF), accent, 0.06f) else Color(0xFFFFFFFF),
             onSurface = Color(0xFF1A1A1A),
             surfaceBright = Color(0xFFFFFFFF),
             surfaceDim = Color(0xFFE4E6E9),
@@ -149,6 +149,9 @@ fun LumaGATheme(
     // 系统从壁纸算出的配色只有 Android 12+ 才有；拿它的 primary 作为 accent，
     // 其余层级仍由现有的 scheme() 派生，这样明暗对比和层级关系不会被系统配色打断。
     val context = LocalContext.current
+    // 两者严格互斥：开关打开就完全采用系统从壁纸算出的配色，主题色一点不参与；
+    // 关掉才回到用户在设置里选的主题色。不做「灰了就回退」这种混合判断，
+    // 否则行为会变得难以预期 —— 用户开了开关就该看到壁纸色，哪怕是灰的。
     val dynamicAccent = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val sys = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         sys.primary

@@ -5,11 +5,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import com.bugenzhao.mnga.ui.coui.AppBottomSheet
 import com.itos.coui.segmentbutton.SegmentedControl
@@ -72,7 +76,8 @@ fun TopicJumpSelector(
 
     // The only source of truth, clamped to the valid floor range.
     var selectedFloor by remember {
-        mutableIntStateOf(initialFloor.coerceIn(0, maxOf(maxFloor, 0)))
+        // NGA 没有 0 楼，楼层下限是 1（1 楼即楼主）
+        mutableIntStateOf(initialFloor.coerceIn(1, maxOf(maxFloor, 1)))
     }
     var floorText by remember { mutableStateOf(selectedFloor.toString()) }
     var pageText by remember { mutableStateOf(pageForFloor(selectedFloor).toString()) }
@@ -92,102 +97,137 @@ fun TopicJumpSelector(
                 onSelected = { onModeChange(TopicJumpSelectorMode.entries[it]) },
             )
 
-            Spacer(Modifier.padding(8.dp))
-            Text(
-                L.str(context, "Jump to..."),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.padding(4.dp))
+            Spacer(Modifier.height(14.dp))
 
-            when (mode) {
+when (mode) {
                 TopicJumpSelectorMode.FLOOR -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(L.str(context, "Floor"))
-                        Spacer(Modifier.weight(1f))
-                        NumberField(
-                            value = floorText,
-                            onValueChange = { text ->
-                                floorText = text
-                                text.toIntOrNull()?.let {
-                                    selectedFloor = it.coerceIn(0, maxOf(maxFloor, 0))
-                                }
-                            },
-                        )
-                    }
-                    if (maxFloor > 0) {
-                        RangeCaption("0", maxFloor.toString())
-                        Slider(
+                    JumpTargetRow(
+                        value = floorText,
+                        onValueChange = { text ->
+                            floorText = text
+                            text.toIntOrNull()?.let {
+                                selectedFloor = it.coerceIn(1, maxOf(maxFloor, 1))
+                            }
+                        },
+                        unit = "层",
+                        totalLabel = "共 $maxFloor 层",
+                    )
+                    if (maxFloor > 1) {
+                        JumpSliderRow(
                             value = selectedFloor.toFloat(),
-                            onValueChange = { selectedFloor = it.roundToInt().coerceIn(0, maxFloor) },
-                            valueRange = 0f..maxFloor.toFloat(),
-                            steps = jumpSliderSteps(0, maxFloor),
+                            valueRange = 1f..maxFloor.toFloat(),
+                            steps = jumpSliderSteps(1, maxFloor),
+                            onValueChange = { selectedFloor = it.roundToInt().coerceIn(1, maxFloor) },
+                            startLabel = "1",
+                            endLabel = maxFloor.toString(),
                         )
                     }
                 }
 
                 TopicJumpSelectorMode.PAGE -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(L.str(context, "Page"))
-                        Spacer(Modifier.weight(1f))
-                        NumberField(
-                            value = pageText,
-                            onValueChange = { text ->
-                                pageText = text
-                                text.toIntOrNull()?.let { page ->
-                                    val clamped = page.coerceIn(1, maxPage)
-                                    selectedFloor = (clamped - 1) * Constants.postPerPage
-                                }
-                            },
-                        )
-                    }
+                    JumpTargetRow(
+                        value = pageText,
+                        onValueChange = { text ->
+                            pageText = text
+                            text.toIntOrNull()?.let { page ->
+                                val clamped = page.coerceIn(1, maxPage)
+                                selectedFloor = (clamped - 1) * Constants.postPerPage
+                            }
+                        },
+                        unit = "页",
+                        totalLabel = "共 $maxPage 页",
+                    )
                     if (maxPage > 1) {
-                        RangeCaption("1", maxPage.toString())
-                        Slider(
+                        JumpSliderRow(
                             value = pageForFloor(selectedFloor).toFloat(),
+                            valueRange = 1f..maxPage.toFloat(),
+                            steps = jumpSliderSteps(1, maxPage),
                             onValueChange = {
                                 val page = it.roundToInt().coerceIn(1, maxPage)
                                 selectedFloor = (page - 1) * Constants.postPerPage
                             },
-                            valueRange = 1f..maxPage.toFloat(),
-                            steps = jumpSliderSteps(1, maxPage),
+                            startLabel = "1",
+                            endLabel = maxPage.toString(),
                         )
                     }
                 }
             }
 
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 24.dp),
-                horizontalArrangement = Arrangement.End,
+            Button(
+                onClick = {
+                    onJump(selectedFloor, pageForFloor(selectedFloor))
+                    onDismiss()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 24.dp),
+                shape = RoundedCornerShape(24.dp),
             ) {
-                TextButton(
-                    onClick = {
-                        onJump(selectedFloor, pageForFloor(selectedFloor))
-                        onDismiss()
-                    },
-                ) {
-                    Text(
-                        L.str(context, "Jump"),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                Text(
+                    L.str(context, "Jump"),
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun RangeCaption(start: String, end: String) {
-    Row(Modifier.fillMaxWidth()) {
+private fun JumpTargetRow(
+    value: String,
+    onValueChange: (String) -> Unit,
+    unit: String,
+    totalLabel: String,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            start,
-            style = MaterialTheme.typography.labelSmall,
+            "跳转到第",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(8.dp))
+        NumberField(value = value, onValueChange = onValueChange)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            unit,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.weight(1f))
         Text(
-            end,
+            totalLabel,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun JumpSliderRow(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onValueChange: (Float) -> Unit,
+    startLabel: String,
+    endLabel: String,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            startLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(10.dp))
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = steps,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            endLabel,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -205,8 +245,8 @@ private fun NumberField(value: String, onValueChange: (String) -> Unit) {
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier
-                .widthIn(min = 120.dp)
-                .heightIn(min = 56.dp),
+                .width(60.dp)
+                .heightIn(min = 44.dp),
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.End),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

@@ -19,9 +19,12 @@ object Constants {
      * The GitHub repository releases are published to; the update check reads
      * its latest release. Kept in sync with `scripts/create-release.sh`, which
      * tags `v<versionName>` and attaches the signed APK as a release asset.
+     *
+     * 本 COUI 分支的更新源指向自己的仓库，不再跟随上游 Duzc01/LumaGA；
+     * 否则检查更新会把用户装回不带 COUI 改造的原版。
      */
     object GitHub {
-        const val repo = "Duzc01/LumaGA"
+        const val repo = "ZHAOSHANHE33/LumaGA-Coui"
         const val repoUrl = "https://github.com/$repo"
         const val releasesUrl = "$repoUrl/releases"
         const val latestReleaseApi = "https://api.github.com/repos/$repo/releases/latest"

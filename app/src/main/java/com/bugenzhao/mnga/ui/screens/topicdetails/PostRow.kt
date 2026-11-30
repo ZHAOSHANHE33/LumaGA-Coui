@@ -809,6 +809,8 @@ private fun BlockedContent(
     val blocked = App.blockWords.blocked(blockContent)
     var revealed by remember(post.id) { mutableStateOf(false) }
 
+    val postScalePercent by App.prefs.postContentFontScalePercent.flow.collectAsState()
+    val postScale = com.bugenzhao.mnga.ui.theme.FontScale.scaleFactor(postScalePercent)
     val overlayColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
 
     Box(
@@ -832,7 +834,7 @@ private fun BlockedContent(
         PostContent(
             post = post,
             env = ContentEnv(actions = contentActions),
-            modifier = Modifier.heightIn(min = 48.dp),
+            modifier = Modifier.heightIn(min = (48f * postScale).coerceAtLeast(36f).dp),
         )
     }
 }

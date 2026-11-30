@@ -154,8 +154,15 @@ fun UpdateFlowDialogs() {
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            "${(fraction * 100).toInt()}%  ·  " +
-                                "${bytes(current.downloaded)} / ${bytes(current.total)}",
+                            buildString {
+                                append("${(fraction * 100).toInt()}%  ·  ")
+                                append("${bytes(current.downloaded)} / ${bytes(current.total)}")
+                                if (current.source.isNotBlank()) {
+                                    append("  ·  ")
+                                    append(current.source)
+                                }
+                                if (current.resumed) append("  ·  续传中")
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
