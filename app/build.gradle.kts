@@ -31,9 +31,9 @@ android {
         applicationId = "com.bugenzhao.mnga"
         minSdk = 36
         targetSdk = 37
-        versionCode = 10122
+        versionCode = 10123
         // 带后缀便于一眼区分是自编的 COUI 版本，而不是商店/官方原版
-        versionName = "1.1.22-coui"
+        versionName = "1.1.23-coui"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -73,11 +73,12 @@ android {
 
     buildTypes {
         release {
-            // 暂时关闭 R8：首次开启时 dex 优化阶段在本机会跑几十分钟，先把可安装
-            // 的产物拿到手，验证功能后再自行选时间打开。代码里用到的 proguard 规则
-            // 已经写好，改回 true 即可，无需其他改动。
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // R8 代码压缩 + 资源压缩：编译已搬到 GitHub Actions（90 分钟超时 +
+            // Gradle 缓存），本地编译慢不再是理由。JNI 桥接 / protobuf / Bugly /
+            // Coil 的 keep 规则均已就位（app/proguard-rules.pro 与 logic/consumer-rules.pro），
+            // 实测可将 APK 从 ~37 MB 降到 ~25 MB。
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (releaseKeystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")

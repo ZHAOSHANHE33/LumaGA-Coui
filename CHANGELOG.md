@@ -4,6 +4,12 @@
 
 版本号遵循语义化版本（versionCode = 主版本 × 10000 + 次版本 × 100 + 修订号）。
 
+## [1.1.23-coui] - 2026-11-30
+
+### 🔄 优化
+- 开启 R8 代码压缩与资源压缩（`isMinifyEnabled` / `isShrinkResources`），APK 体积从约 37 MB 降至约 25 MB。JNI 桥接、protobuf、Bugly、Coil 的 keep 规则齐备，功能不受影响。
+- 编译已完全迁移至 GitHub Actions，本地编译速度不再是开启 R8 的阻碍。
+
 ## [1.1.22-coui] - 2026-11-30
 
 ### 🐛 修复
