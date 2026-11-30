@@ -1,9 +1,15 @@
-name: Build LumaGA COUI APK
+name: Build & Release LumaGA COUI
 
+# 每次 push 到 main 自动编译并发布 Release；app 内「检查更新」读取本仓库
+# releases/latest，因此发版后应用内即可下载覆盖安装。
 on:
   push:
     branches: [main, master]
   workflow_dispatch:
+
+# 需要写权限：把 zip 源码铺平推回仓库 + 创建 Release
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -13,6 +19,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -22,7 +30,6 @@ jobs:
 
       # 不用 android-actions/setup-android：它自带的 cmdline-tools 版本较旧，
       # sdkmanager 的包索引里没有 android-37.1，会直接报找不到包。
-      # 这里手动拉最新版命令行工具（16111833），确保能识别 37.1。
       - name: Install Android command-line tools
         run: |
           set -e
@@ -46,24 +53,30 @@ jobs:
           key: gradle-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-
 
-      # 两种上传方式都支持：
-      # 1) 仓库里只有一个 LumaGA-Coui-src.zip（网页版上传）
-      # 2) 仓库里直接是源码（GitHub Desktop / git push）
-      - name: Prepare source
+      # 一次性自举：仓库最初只有源码 zip（网页上传方便）。首次构建时把源码
+      # 铺平提交回 main，之后仓库就是普通散源码树，更新功能只需 commit 单个
+      # 文件，不必再打包 zip。commit message 带 [skip ci] 防止循环触发。
+      - name: Bootstrap source tree from zip
         run: |
           set -e
           if [ -f LumaGA-Coui-src.zip ]; then
-            echo "==> 检测到源码压缩包，解压后编译"
+            echo "==> 检测到源码包，铺平到仓库根目录"
+            # -x 排除 .github，保留仓库里这份最新的 workflow 而不是包里的旧快照
             unzip -q -o LumaGA-Coui-src.zip -d . -x '.github/*'
-            echo "SRC_DIR=." >> "$GITHUB_ENV"
-          elif [ -f app/build.gradle.kts ]; then
-            echo "==> 仓库内即为源码，直接编译"
-            echo "SRC_DIR=." >> "$GITHUB_ENV"
-          else
-            echo "==> 既没有源码也没有压缩包，仓库内容如下：" >&2
-            ls -la
-            exit 1
+            rm -f LumaGA-Coui-src.zip
+            chmod +x ./gradlew
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            if git diff --cached --quiet; then
+              echo "==> 源码无变化，跳过提交"
+            else
+              git commit -m "chore: import source tree from zip [skip ci]"
+              git push origin HEAD:${{ github.ref_name }}
+              echo "==> 源码已铺平并推送，之后只需 commit 源码即可"
+            fi
           fi
+          echo "SRC_DIR=." >> "$GITHUB_ENV"
 
       - name: Install SDK packages
         run: |
@@ -71,15 +84,22 @@ jobs:
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager "platform-tools" "platforms;android-37.1" "build-tools;37.0.0"
           echo "==> 已安装的 SDK 组件："
-          sdkmanager --list_installed
+          sdkmanager --list_installed || sdkmanager --list || true
 
       - name: Verify toolchain
         run: |
           java -version
           echo "ANDROID_HOME=$ANDROID_HOME"
-          ls "$ANDROID_HOME/platforms"
-          ls "$ANDROID_HOME/build-tools"
-          cd "$SRC_DIR" && sed -i 's/\r$//' ./gradlew && chmod +x ./gradlew && ./gradlew --version
+          echo "SRC_DIR=$SRC_DIR"
+          cd "$SRC_DIR" && ls -la | head -20
+
+      - name: Diagnose on failure
+        if: failure()
+        run: |
+          echo "===== 失败诊断 ====="
+          echo "SRC_DIR=$SRC_DIR"
+          ls -la
+          ls -la "$SRC_DIR" 2>/dev/null || echo "源码目录不存在"
 
       - name: Build release APK
         run: |
@@ -88,7 +108,28 @@ jobs:
           chmod +x ./gradlew
           ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
-      - name: Upload APK
+      - name: Read version name
+        id: ver
+        run: |
+          VERSION=$(grep -oP 'versionNames*=s*"\K[^"]+' "$SRC_DIR/app/build.gradle.kts" | head -1)
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # 自动发版：tag 用 versionName，重复 push 同一版本会更新该 Release 的
+      # 资产而不是新建。app 内「检查更新」只读 releases/latest。
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.name }}
+          name: LumaGA COUI ${{ steps.ver.outputs.name }}
+          body: |
+            LumaGA COUI ${{ steps.ver.outputs.name }}
+
+            由 GitHub Actions 在每次 push 后自动构建。更新内容见 CHANGELOG.md。
+          files: ${{ env.SRC_DIR }}/app/build/outputs/apk/release/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: LumaGA-COUI-apk
