@@ -118,6 +118,34 @@ jobs:
           fi
           echo "name=$VERSION" >> "$GITHUB_OUTPUT"
 
+      # 抽取 CHANGELOG 里当前版本那一段作为 release body，app 内「检查更新」
+      # 页面会原样展示它，用户点进去就能看到本次更新了什么。
+      - name: Extract changelog for this version
+        id: changelog
+        run: |
+          VERSION="${{ steps.ver.outputs.name }}"
+          NOTES=$(python3 - "$VERSION" "$SRC_DIR/CHANGELOG.md" <<'PY'
+          import sys, re
+          version, path = sys.argv[1], sys.argv[2]
+          try:
+              text = open(path, encoding="utf-8").read()
+          except OSError:
+              print("LumaGA COUI " + version)
+              sys.exit(0)
+          # 匹配 [版本] 标题，到下一个 ## 标题为止。
+          m = re.search(
+              r"^##\s*\[" + re.escape(version) + r"\][^\n]*\n(.*?)(?=^##\s|\Z)",
+              text, re.M | re.S,
+          )
+          body = m.group(1).strip() if m else ""
+          header = "LumaGA COUI " + version + "\n\n由 GitHub Actions 自动构建。\n"
+          print(header + ("\n" + body if body else "\n本次为常规构建，详细变更见 CHANGELOG.md。"))
+          PY
+          )
+          printf '%s\n' "$NOTES" > release-notes.md
+          echo "==> release body:"
+          cat release-notes.md
+
       # 自动发版：tag 用 versionName，重复 push 同一版本会更新该 Release 的
       # 资产而不是新建。app 内「检查更新」只读 releases/latest。
       - name: Publish Release
@@ -125,10 +153,7 @@ jobs:
         with:
           tag_name: v${{ steps.ver.outputs.name }}
           name: LumaGA COUI ${{ steps.ver.outputs.name }}
-          body: |
-            LumaGA COUI ${{ steps.ver.outputs.name }}
-
-            由 GitHub Actions 在每次 push 后自动构建。更新内容见 CHANGELOG.md。
+          body_path: release-notes.md
           files: ${{ env.SRC_DIR }}/app/build/outputs/apk/release/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
