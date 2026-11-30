@@ -1,0 +1,29 @@
+# Gradle
+.gradle/
+build/
+.gradle-home/
+.kotlin/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Rust
+rust/target/
+
+# Local configuration
+local.properties
+.env
+
+# Log files
+*.log
+
+# Editor / tooling
+.workbuddy/
+
+# Release signing (never commit)
+app/release.keystore
+app/release-keystore.properties
