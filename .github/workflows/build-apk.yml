@@ -111,7 +111,11 @@ jobs:
       - name: Read version name
         id: ver
         run: |
-          VERSION=$(grep -oP 'versionNames*=s*"\K[^"]+' "$SRC_DIR/app/build.gradle.kts" | head -1)
+          VERSION=$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' "$SRC_DIR/app/build.gradle.kts" | head -1)
+          if [ -z "$VERSION" ]; then
+            echo "::error::无法从 build.gradle.kts 解析 versionName"
+            exit 1
+          fi
           echo "name=$VERSION" >> "$GITHUB_OUTPUT"
 
       # 自动发版：tag 用 versionName，重复 push 同一版本会更新该 Release 的
