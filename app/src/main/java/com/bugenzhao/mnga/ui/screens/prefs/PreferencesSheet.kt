@@ -66,7 +66,6 @@ import com.bugenzhao.mnga.ui.components.RowChevron
 import com.bugenzhao.mnga.ui.nav.Navigator
 import com.bugenzhao.mnga.ui.nav.Route
 import com.bugenzhao.mnga.ui.screens.misc.CheckForUpdatesRow
-import com.bugenzhao.mnga.ui.screens.misc.UpdateFlowDialogs
 import com.bugenzhao.mnga.ui.theme.FontScale
 import com.bugenzhao.mnga.util.DownloadDestination
 import com.bugenzhao.mnga.util.L
@@ -484,7 +483,7 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                         title = L.str(context, "About"),
                         onClick = { pushScreen(Route.About) },
                     )
-                    CheckForUpdatesRow()
+                    CheckForUpdatesRow { navigator?.push(Route.Update) }
                 }
             }
             // endregion
@@ -581,10 +580,6 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
         null -> {}
     }
     // endregion
-
-    // The update flow's dialogs, so a check started here stays visible while
-    // the settings sheet is open.
-    UpdateFlowDialogs()
 }
 
 // region row components

@@ -248,6 +248,9 @@ private fun NavigationHost(
         composable(RouteCodec.ROUTE_SETTINGS) {
             RouteDispatcher(navigator, Route.Settings, editor)
         }
+        composable(RouteCodec.ROUTE_UPDATE) {
+            RouteDispatcher(navigator, Route.Update, editor)
+        }
         composable(RouteCodec.ROUTE_FONT_SIZE_SETTINGS) {
             RouteDispatcher(navigator, Route.FontSizeSettings, editor)
         }
@@ -314,6 +317,8 @@ fun RouteDispatcher(
         is Route.BlockWords -> BlockWordsScreen(navigator)
         is Route.BlockedUsers -> BlockedUsersScreen(navigator)
         is Route.About -> AboutScreen(navigator)
+        is Route.Update ->
+            com.bugenzhao.mnga.ui.screens.misc.UpdateScreen(navigator)
         is Route.ClockIn -> com.bugenzhao.mnga.ui.screens.user.ClockInScreen(navigator)
         is Route.PersonalCenter ->
             com.bugenzhao.mnga.ui.screens.user.PersonalCenterScreen(navigator)

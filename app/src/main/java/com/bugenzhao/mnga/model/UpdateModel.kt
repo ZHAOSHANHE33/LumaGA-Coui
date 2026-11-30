@@ -97,7 +97,11 @@ class UpdateModel(
         _state.value = UpdateState.Idle
     }
 
-    fun check() {
+    /** 系统是否允许本应用发起安装（"安装未知应用"权限）。 */
+    fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
+
+    /** [force] 用于页面里的「重新检查」：即使上次结果还在也重新拉一次。 */
+    fun check(force: Boolean = false) {
         if (isBusy) return
         _state.value = UpdateState.Checking
         job = scope.launch {

@@ -37,6 +37,7 @@ import com.bugenzhao.mnga.ui.components.GroupedList
 import com.bugenzhao.mnga.ui.components.GroupedRow
 import com.bugenzhao.mnga.ui.components.RowChevron
 import com.bugenzhao.mnga.ui.nav.Navigator
+import com.bugenzhao.mnga.ui.nav.Route
 import com.bugenzhao.mnga.util.Constants
 import com.bugenzhao.mnga.util.L
 
@@ -100,7 +101,7 @@ fun AboutScreen(navigator: Navigator? = null) {
             }
 
             item(key = "update") {
-                GroupedList { Column { CheckForUpdatesRow() } }
+                GroupedList { Column { CheckForUpdatesRow { navigator?.push(Route.Update) } } }
             }
 
             item(key = "links") {
@@ -132,6 +133,4 @@ fun AboutScreen(navigator: Navigator? = null) {
             }
         }
     }
-
-    UpdateFlowDialogs()
 }
