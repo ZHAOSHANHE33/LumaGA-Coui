@@ -50,12 +50,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import com.bugenzhao.mnga.ui.coui.AppScaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.bugenzhao.mnga.ui.coui.AppTopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -559,18 +558,13 @@ fun TopicDetailsScreen(
     val childLocateFloor: ((Post) -> Unit)? =
         if (forceLocalMode || onlyPostId != null) null else { post -> locatePostInCurrentTopic(post) }
 
-    Scaffold(
+    AppScaffold(
         // 正文用亮色背景（与 AppBar 默认色一致，滚动后 AppBar 变暗区分）。
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (headerScrolledAway) {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                ),
+            AppTopAppBar(
+                // COUI 顶栏自己会根据正文滚动位置做渐进模糊，不再需要手动切换
+                // 容器色；标题的淡出仍由上面的 titleAlpha 驱动。
                 title = {
                     Column(Modifier.alpha(titleAlpha)) {
                         Text(

@@ -17,16 +17,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import com.bugenzhao.mnga.ui.coui.AppScaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.bugenzhao.mnga.ui.coui.AppTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +54,9 @@ import com.bugenzhao.mnga.util.fmtL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.bugenzhao.mnga.ui.coui.AppDialog
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.dialog.CouiDialogActionStyle
 
 /** What a pending clear confirmation refers to. */
 private sealed interface PendingClear {
@@ -137,9 +139,9 @@ fun CacheScreen(navigator: Navigator? = null) {
 
     BackHandler(enabled = navigator != null && navigator.size > 1) { navigator?.pop() }
 
-    Scaffold(
+    AppScaffold(
         topBar = {
-            TopAppBar(
+            AppTopAppBar(
                 title = { Text(L.str(context, "Cache Management")) },
                 navigationIcon = {
                     IconButton(onClick = { navigator?.pop() }) {
@@ -297,17 +299,18 @@ private fun CacheRow(
 @Composable
 private fun ClearCacheDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
-        title = { Text(L.str(context, "Are you sure to clear the cache?")) },
-        text = { Text(L.str(context, "This will take a while.")) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(L.str(context, "Clear"), color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(L.str(context, "Cancel")) }
-        },
+        title = L.str(context, "Are you sure to clear the cache?"),
+        message = L.str(context, "This will take a while."),
+        confirmAction = CouiDialogAction(
+            text = L.str(context, "Clear"),
+            onClick = onConfirm,
+            style = CouiDialogActionStyle.Primary,
+        ),
+        dismissAction = CouiDialogAction(
+            text = L.str(context, "Cancel"),
+            onClick = onDismiss,
+        ),
     )
 }

@@ -20,19 +20,18 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import com.bugenzhao.mnga.ui.coui.AppScaffold
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.bugenzhao.mnga.ui.coui.AppTopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -70,6 +69,9 @@ import com.bugenzhao.mnga.ui.screens.topiclist.TopicRow
 import com.bugenzhao.mnga.ui.screens.topiclist.topicSubjectFull
 import com.bugenzhao.mnga.util.L
 import kotlinx.coroutines.launch
+import com.bugenzhao.mnga.ui.coui.AppDialog
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.dialog.CouiDialogActionStyle
 
 
 /**
@@ -139,9 +141,9 @@ fun HistoryScreen(navigator: Navigator) {
         displayTopics.filter { topicSubjectFull(it).contains(text) }
     } ?: displayTopics
 
-    Scaffold(
+    AppScaffold(
         topBar = {
-            TopAppBar(
+            AppTopAppBar(
                 title = {
                     Text(
                         L.str(context, "History"),
@@ -308,21 +310,22 @@ fun HistoryScreen(navigator: Navigator) {
     }
 
     if (showingClearConfirmation) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showingClearConfirmation = false },
-            title = { Text(L.str(context, "Are you sure to clear the cache?")) },
-            text = { Text(L.str(context, "Topic Histories")) },
-            confirmButton = {
-                TextButton(onClick = {
+            title = L.str(context, "Are you sure to clear the cache?"),
+            message = L.str(context, "Topic Histories"),
+            confirmAction = CouiDialogAction(
+                text = L.str(context, "Clear"),
+                onClick = {
                     showingClearConfirmation = false
                     clearHistory()
-                }) { Text(L.str(context, "Clear")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showingClearConfirmation = false }) {
-                    Text(L.str(context, "Cancel"))
-                }
-            },
+                },
+                style = CouiDialogActionStyle.Primary,
+            ),
+            dismissAction = CouiDialogAction(
+                text = L.str(context, "Cancel"),
+                onClick = { showingClearConfirmation = false },
+            ),
         )
     }
 }

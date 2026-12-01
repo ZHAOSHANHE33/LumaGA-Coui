@@ -41,7 +41,6 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.TheaterComedy
 import androidx.compose.material.icons.outlined.Title
 import androidx.compose.material.icons.outlined.UnfoldMore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -51,10 +50,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.bugenzhao.mnga.ui.coui.AppBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -92,6 +91,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.bugenzhao.mnga.ui.coui.AppDialog
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.dialog.CouiDialogActionStyle
 
 /** BBCode color palette, ported from `ContentCombiner.palette`. */
 private val COLOR_PALETTE: List<Pair<String, Long>> = listOf(
@@ -238,7 +240,7 @@ private fun GenericEditorSheet(
 
     val title = L.str(context, ctx?.task?.actionTitle?.takeIf { it.isNotEmpty() } ?: "Editor")
 
-    ModalBottomSheet(onDismissRequest = {
+    AppBottomSheet(onDismissRequest = {
         model.editorDismissed()
         onDismiss()
     }) {
@@ -429,26 +431,23 @@ private fun GenericEditorSheet(
     }
 
     if (showDiscardDialog) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text(L.str(context, "Discard the draft?")) },
-            text = {
-                Text(L.str(context, "Save the draft by swiping down to dismiss the editor."))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDiscardDialog = false
-                        model.discardCurrentContext()
-                        onDismiss()
-                    },
-                ) { Text(L.str(context, "Discard"), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) {
-                    Text(L.str(context, "Cancel"))
-                }
-            },
+            title = L.str(context, "Discard the draft?"),
+            message = L.str(context, "Save the draft by swiping down to dismiss the editor."),
+            confirmAction = CouiDialogAction(
+                text = L.str(context, "Discard"),
+                onClick = {
+                    showDiscardDialog = false
+                    model.discardCurrentContext()
+                    onDismiss()
+                },
+                style = CouiDialogActionStyle.Primary,
+            ),
+            dismissAction = CouiDialogAction(
+                text = L.str(context, "Cancel"),
+                onClick = { showDiscardDialog = false },
+            ),
         )
     }
 }

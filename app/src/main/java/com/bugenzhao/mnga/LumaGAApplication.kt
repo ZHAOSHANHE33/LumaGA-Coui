@@ -3,11 +3,11 @@ package com.bugenzhao.mnga
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.compose.foundation.ComposeFoundationFlags
-import androidx.compose.foundation.ExperimentalFoundationApi
 import coil.Coil
 import coil.ImageLoader
 import coil.decode.GifDecoder
+import com.itos.coui.material3.CouiMaterial3Style
+import com.itos.coui.theme.Coui
 import com.tencent.bugly.crashreport.CrashReport
 import com.bugenzhao.mnga.model.CurrentUserModel
 import com.bugenzhao.mnga.model.NotificationModel
@@ -49,15 +49,18 @@ object App {
 
 class LumaGAApplication : Application() {
 
-    @OptIn(ExperimentalFoundationApi::class)
     override fun onCreate() {
-        // Work around Compose Runtime 1.11.x PausableComposition reuse crash
-        // (GapComposer.endReuseFromRoot: "Cannot disable reuse from root if it was
-        // caused by other groups") during LazyLayout prefetch. The upstream fix
-        // landed in Compose 1.12.0 (which requires compileSdk 37 / AGP 9.1).
-        ComposeFoundationFlags.isPausableCompositionInPrefetchEnabled = false
+        // 原版在这里设置 ComposeFoundationFlags.isPausableCompositionInPrefetchEnabled
+        // = false 来绕开 Compose 1.11 的 PausableComposition 复用崩溃。本项目已经把
+        // Compose 升到 1.12+（随 compileSdk 37 / AGP 9 一起），上游修复已包含在内，
+        // 该 flag 也已被移除，因此不再需要这段兼容代码。
         super.onCreate()
         App.appContext = applicationContext
+
+        // COUI 的默认样式必须在本进程创建任何 Compose UI 之前设置，且只能调用
+        // 一次。CouiMaterial3Style 会在组件作用域内读取当前 MaterialTheme 反推
+        // COUI 配色，所以主题色仍由 Theme.kt 单独控制。
+        Coui.initialize(defaultStyle = CouiMaterial3Style())
 
         // 腾讯 Bugly 崩溃监控（AppID 配置在 gradle.properties 的 buglyAppId）。
         // 覆盖 Java/Kotlin 崩溃与 Rust liblogic.so 的 native 崩溃。
@@ -67,9 +70,23 @@ class LumaGAApplication : Application() {
 
         // Global Coil image loader with GIF support (coil-gif). Without the
         // decoder, animated GIFs fail to render in posts and the viewer.
+        //
+        // 统一补 Referer：NGA 的图床（img.nga.178.com 等）有防盗链，请求头里
+        // 没有站内来源会直接 403。这里给 Coil 的 OkHttp 客户端加一次拦截器，
+        // 列表首图和正文配图都会带上，不影响其他网络请求。
+        val imageClient = okhttp3.OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                chain.proceed(
+                    chain.request().newBuilder()
+                        .header("Referer", "https://bbs.nga.cn")
+                        .build()
+                )
+            }
+            .build()
         Coil.setImageLoader(
             ImageLoader.Builder(this)
                 .components { add(GifDecoder.Factory()) }
+                .okHttpClient(imageClient)
                 .build()
         )
 

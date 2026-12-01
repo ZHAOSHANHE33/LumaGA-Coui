@@ -29,12 +29,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import com.bugenzhao.mnga.ui.coui.AppScaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import com.bugenzhao.mnga.ui.coui.AppTopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -88,9 +88,9 @@ fun BlockWordsScreen(navigator: Navigator? = null) {
 
     BackHandler(enabled = navigator != null && navigator.size > 1) { navigator?.pop() }
 
-    Scaffold(
+    AppScaffold(
         topBar = {
-            TopAppBar(
+            AppTopAppBar(
                 title = { Text(L.str(context, "Block Contents")) },
                 navigationIcon = {
                     IconButton(onClick = { navigator?.pop() }) {

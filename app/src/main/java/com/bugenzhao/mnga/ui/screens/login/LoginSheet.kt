@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -57,6 +56,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import com.bugenzhao.mnga.ui.coui.AppDialog
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.dialog.CouiDialogActionStyle
 
 /** Auto-clicks the password-login entry and hides QR / third-party login. */
 private const val HIDE_ELEMENT_SCRIPT = """
@@ -385,25 +387,23 @@ fun LoginSheet(onDismiss: () -> Unit) {
     val message = alertMessage.value
     val result = alertResult.value
     if (message != null && result != null) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = {
                 result.confirm()
                 alertMessage.value = null
                 alertResult.value = null
             },
-            title = { Text(L.str(context, "From NGA")) },
-            text = {
-                Text(message + "\n\n" + L.str(context, "LumaGA Login Notice"))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        result.confirm()
-                        alertMessage.value = null
-                        alertResult.value = null
-                    }
-                ) { Text(L.str(context, "OK")) }
-            },
+            title = L.str(context, "From NGA"),
+            message = message + "\n\n" + L.str(context, "LumaGA Login Notice"),
+            confirmAction = CouiDialogAction(
+                text = L.str(context, "OK"),
+                onClick = {
+                    result.confirm()
+                    alertMessage.value = null
+                    alertResult.value = null
+                },
+                style = CouiDialogActionStyle.Primary,
+            ),
         )
     }
 }

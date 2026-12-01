@@ -21,17 +21,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VerifiedUser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
+import com.bugenzhao.mnga.ui.coui.AppScaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.bugenzhao.mnga.ui.coui.AppTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,6 +50,9 @@ import com.bugenzhao.mnga.ui.components.InitialAvatar
 import com.bugenzhao.mnga.ui.nav.Navigator
 import com.bugenzhao.mnga.util.Haptics
 import com.bugenzhao.mnga.util.L
+import com.bugenzhao.mnga.ui.coui.AppDialog
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.dialog.CouiDialogActionStyle
 
 /** A focused roster for reviewing and removing user blocks. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,9 +79,9 @@ fun BlockedUsersScreen(navigator: Navigator) {
 
     BackHandler(enabled = navigator.size > 1) { navigator.pop() }
 
-    Scaffold(
+    AppScaffold(
         topBar = {
-            TopAppBar(
+            AppTopAppBar(
                 title = { Text(L.str(context, "Block Management")) },
                 navigationIcon = {
                     IconButton(onClick = { navigator.pop() }) {
@@ -125,27 +127,23 @@ fun BlockedUsersScreen(navigator: Navigator) {
     }
 
     if (confirmUnblockAll) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { confirmUnblockAll = false },
-            icon = { Icon(Icons.Outlined.Shield, contentDescription = null) },
-            title = { Text(L.str(context, "Unblock All Users?")) },
-            text = { Text(L.str(context, "Their topics and replies will be visible again.")) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        blockedUsers.forEach { storage.remove(it.word) }
-                        Haptics.play(view, Haptics.NotificationType.SUCCESS)
-                        confirmUnblockAll = false
-                    },
-                ) {
-                    Text(L.str(context, "Unblock All"))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmUnblockAll = false }) {
-                    Text(L.str(context, "Cancel"))
-                }
-            },
+            title = L.str(context, "Unblock All Users?"),
+            message = L.str(context, "Their topics and replies will be visible again."),
+            confirmAction = CouiDialogAction(
+                text = L.str(context, "Unblock All"),
+                onClick = {
+                    blockedUsers.forEach { storage.remove(it.word) }
+                    Haptics.play(view, Haptics.NotificationType.SUCCESS)
+                    confirmUnblockAll = false
+                },
+                style = CouiDialogActionStyle.Primary,
+            ),
+            dismissAction = CouiDialogAction(
+                text = L.str(context, "Cancel"),
+                onClick = { confirmUnblockAll = false },
+            ),
         )
     }
 }

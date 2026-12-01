@@ -10,14 +10,13 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Send
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.bugenzhao.mnga.ui.coui.AppBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +41,9 @@ import com.bugenzhao.mnga.protos.service.UserSignatureUpdateRequest
 import com.bugenzhao.mnga.protos.service.UserSignatureUpdateResponse
 import com.bugenzhao.mnga.util.L
 import kotlinx.coroutines.CoroutineScope
+import com.bugenzhao.mnga.ui.coui.AppDialog
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.dialog.CouiDialogActionStyle
 
 /** Editor open intent, mirroring `UserSignatureEditAction`. */
 data class UserSignatureEditAction(
@@ -141,7 +143,7 @@ fun SignatureEditorSheet(
     var selection by remember { mutableStateOf(TextRange(text.length)) }
     var textState by remember(ctx) { mutableStateOf(text) }
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = {
             model.editorDismissed()
             onDismiss()
@@ -200,26 +202,23 @@ fun SignatureEditorSheet(
     }
 
     if (showDiscardDialog) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text(L.str(context, "Discard the draft?")) },
-            text = {
-                Text(L.str(context, "Save the draft by swiping down to dismiss the editor."))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDiscardDialog = false
-                        model.discardCurrentContext()
-                        onDismiss()
-                    },
-                ) { Text(L.str(context, "Discard"), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) {
-                    Text(L.str(context, "Cancel"))
-                }
-            },
+            title = L.str(context, "Discard the draft?"),
+            message = L.str(context, "Save the draft by swiping down to dismiss the editor."),
+            confirmAction = CouiDialogAction(
+                text = L.str(context, "Discard"),
+                onClick = {
+                    showDiscardDialog = false
+                    model.discardCurrentContext()
+                    onDismiss()
+                },
+                style = CouiDialogActionStyle.Primary,
+            ),
+            dismissAction = CouiDialogAction(
+                text = L.str(context, "Cancel"),
+                onClick = { showDiscardDialog = false },
+            ),
         )
     }
 }

@@ -59,10 +59,12 @@ fun LumaGARoot(onNewIntent: (android.content.Intent) -> Unit) {
     val prefs = App.prefs
     val themeColor by prefs.themeColorRaw.flow.collectAsState()
     val colorScheme by prefs.colorSchemeRaw.flow.collectAsState()
+    val dynamicColor by prefs.dynamicColorEnabled.flow.collectAsState()
 
     LumaGATheme(
         themeColor = com.bugenzhao.mnga.storage.ThemeColor.fromRaw(themeColor),
         colorSchemeMode = com.bugenzhao.mnga.storage.ColorSchemeMode.fromRaw(colorScheme),
+        dynamicColor = dynamicColor,
     ) {
         val navController = rememberNavController()
         val navigator = remember { Navigator(navController, listOf(Route.ForumList)) }
@@ -72,6 +74,11 @@ fun LumaGARoot(onNewIntent: (android.content.Intent) -> Unit) {
         // push/pop fade+slide transitions both pages are partially transparent,
         // and without a solid layer beneath them the (always light) window
         // background flashes white in dark mode.
+        //
+        // 注：这里原本套了一层 COUI 的 ProvideCouiMenuBackdrop 来提供窗口背景源
+        // （弹窗/面板的玻璃材质依赖它）。但该源会被离屏录制一次，和 Dialog、
+        // WebView 登录页共存时不稳定，先移除；需要玻璃材质时再单独接回来，
+        // 并确保弹窗不复用主窗口的源。
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             NavigationHost(navigator, editor)
         }
@@ -241,6 +248,9 @@ private fun NavigationHost(
         composable(RouteCodec.ROUTE_SETTINGS) {
             RouteDispatcher(navigator, Route.Settings, editor)
         }
+        composable(RouteCodec.ROUTE_UPDATE) {
+            RouteDispatcher(navigator, Route.Update, editor)
+        }
         composable(RouteCodec.ROUTE_FONT_SIZE_SETTINGS) {
             RouteDispatcher(navigator, Route.FontSizeSettings, editor)
         }
@@ -307,6 +317,8 @@ fun RouteDispatcher(
         is Route.BlockWords -> BlockWordsScreen(navigator)
         is Route.BlockedUsers -> BlockedUsersScreen(navigator)
         is Route.About -> AboutScreen(navigator)
+        is Route.Update ->
+            com.bugenzhao.mnga.ui.screens.misc.UpdateScreen(navigator)
         is Route.ClockIn -> com.bugenzhao.mnga.ui.screens.user.ClockInScreen(navigator)
         is Route.PersonalCenter ->
             com.bugenzhao.mnga.ui.screens.user.PersonalCenterScreen(navigator)

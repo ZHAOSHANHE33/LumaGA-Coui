@@ -1,5 +1,6 @@
 package com.bugenzhao.mnga.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,8 @@ import androidx.compose.ui.unit.sp
 import com.bugenzhao.mnga.LogicException
 import com.bugenzhao.mnga.util.DateFormatters
 import com.bugenzhao.mnga.util.L
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.layout.Item
 import java.util.Date
 
 /** A full-width row with an centered spinner, like `LoadingRowView`. */
@@ -73,18 +76,25 @@ fun AdaptiveFooter(loading: Boolean, noMore: Boolean) {
     }
 }
 
-/** Grouped-list style container, approximating iOS inset grouped lists. */
+/**
+ * 分组卡片：用 COUI 的项目平滑圆角与卡片底色替代 M3 的 `Surface`。
+ *
+ * 这里刻意不复用 COUI 的 `Group`——它自带 16dp 水平外边距，会和调用方已有的
+ * `LazyColumn` contentPadding 叠成双倍留白。外观参数集中在这里，改一处即可。
+ */
 @Composable
 fun GroupedList(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
+    val colors = CouiPageDefaults.themeColors()
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(CouiPageDefaults.shape)
+            .background(colors.card),
     ) {
-        Column { content() }
+        content()
     }
 }
 
@@ -93,6 +103,9 @@ fun GroupedList(
  * underneath showing the current value, and the trailing slot holds at most
  * one accessory — a [RowChevron] or a switch. Deliberately has no leading
  * icon slot; the settings pages read as plain text lists.
+ *
+ * 行本身由 COUI 的 [Item] 承载：它提供跟手按压反馈、48dp 最小行高和统一的
+ * 内容槽留白，这正是 ColorOS 设置页的手感来源。
  */
 @Composable
 fun GroupedRow(
@@ -101,32 +114,26 @@ fun GroupedRow(
     subtitle: String? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    // 56dp keeps single-line rows compact while still clearing the 48dp
-    // minimum interactive size a Material switch brings along; rows with a
-    // subtitle grow past it on their own.
-    var rowModifier = Modifier.fillMaxWidth()
-    if (onClick != null) {
-        rowModifier = rowModifier.then(Modifier.clickable { onClick() })
-    }
-    Row(
-        rowModifier
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp))
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-        trailing?.invoke()
-    }
+    val colors = CouiPageDefaults.themeColors()
+    // 先落成局部不可变值：COUI 的 summary 槽是可空 composable，直接在 lambda 里
+    // 引用可空参数会触发智能转换限制。
+    val subtitleText = subtitle
+    Item(
+        onClick = onClick,
+        title = {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
+                color = colors.title,
+            )
+        },
+        summary = if (subtitleText != null) {
+            { Text(subtitleText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = colors.summary) }
+        } else {
+            null
+        },
+        trailing = { trailing?.invoke() },
+    )
 }
 
 /** The disclosure chevron of a [GroupedRow] that opens something. */

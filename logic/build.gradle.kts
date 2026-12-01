@@ -1,14 +1,17 @@
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
 }
 
 android {
     namespace = "com.bugenzhao.mnga.logic"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
-        minSdk = 26
+        minSdk = 36
         consumerProguardFiles("consumer-rules.pro")
     }
 

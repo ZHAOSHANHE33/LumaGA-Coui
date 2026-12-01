@@ -9,9 +9,9 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
+import com.bugenzhao.mnga.ui.coui.AppScaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import com.bugenzhao.mnga.ui.coui.AppTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -39,9 +39,9 @@ fun InAppBrowserSheet(uri: Uri, onDismiss: () -> Unit) {
         onDispose { webView.stopLoading(); webView.destroy() }
     }
 
-    Scaffold(
+    AppScaffold(
         topBar = {
-            TopAppBar(
+            AppTopAppBar(
                 title = { Text(uri.host ?: "", maxLines = 1) },
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {

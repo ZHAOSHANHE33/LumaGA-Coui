@@ -43,14 +43,14 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import com.bugenzhao.mnga.ui.coui.AppScaffold
+import com.bugenzhao.mnga.ui.coui.AppTopAppBar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -190,9 +190,9 @@ fun ForumListScreen(
         }
     }
 
-    Scaffold(
+    AppScaffold(
         topBar = {
-            CenterAlignedTopAppBar(
+            AppTopAppBar(
                 title = {
                     Text(
                         "LumaGA",
@@ -240,7 +240,7 @@ fun ForumListScreen(
                         TextButton(onClick = { editMode = false }) {
                             Text("完成")
                         }
-                        return@CenterAlignedTopAppBar
+                        return@AppTopAppBar
                     }
                     val showBell = unreadCount > 0
                     if (showBell) {

@@ -5,18 +5,26 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.bugenzhao.mnga.BuildConfig
 import com.bugenzhao.mnga.util.AppUpdate
 import com.bugenzhao.mnga.util.ReleaseInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 /** Where the update flow currently stands. Only one flow runs at a time. */
 sealed interface UpdateState {
@@ -35,6 +43,10 @@ sealed interface UpdateState {
         val downloaded: Long,
         /** Content length, or `0` when the server sends none. */
         val total: Long,
+        /** 当前下载源（镜像名或「GitHub 直连」），慢网时方便看清走的是哪条路。 */
+        val source: String = "",
+        /** 本次是否从上次中断的 `.part` 接着下。 */
+        val resumed: Boolean = false,
     ) : UpdateState {
         /** `0f..1f`, or `null` while the total is unknown. */
         val fraction: Float?
@@ -85,7 +97,11 @@ class UpdateModel(
         _state.value = UpdateState.Idle
     }
 
-    fun check() {
+    /** 系统是否允许本应用发起安装（"安装未知应用"权限）。 */
+    fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
+
+    /** [force] 用于页面里的「重新检查」：即使上次结果还在也重新拉一次。 */
+    fun check(force: Boolean = false) {
         if (isBusy) return
         _state.value = UpdateState.Checking
         job = scope.launch {
@@ -159,61 +175,214 @@ class UpdateModel(
         runCatching { context.startActivity(intent) }
     }
 
+    /**
+     * 多源下载：先并发探测各加速镜像的实际吞吐并排序，从最快的开始；
+     * 中途速度低于阈值就自动换下一个源，已下载字节保留在 `.part` 里续传。
+     * 官方直连始终在最后兜底。参考 NetMusic 的 UpdateRepository 实现。
+     */
     private suspend fun downloadApk(url: String, release: ReleaseInfo): File =
         withContext(Dispatchers.IO) {
             downloadDir.mkdirs()
-            // Drop any APK left over from an earlier version or a partial run.
-            downloadDir.listFiles()?.forEach { it.delete() }
-
-            // Named after the version rather than the asset ("app-release.apk"),
-            // so a leftover file in the cache is identifiable.
             val target = File(downloadDir, "LumaGA-${release.version}.apk")
             val partial = File(target.path + ".part")
 
-            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            // 已完整下载过：直接收尾，不再走网络。
+            if (isComplete(partial, release.apkSize)) {
+                if (target.exists()) target.delete()
+                partial.renameTo(target)
+                return@withContext target
+            }
+
+            val expected = release.apkSize
+            // 上次下过一点但还没完成：检查大小是否仍合理，过大则从头再来。
+            var existing = if (partial.exists()) partial.length() else 0L
+            if (expected > 0 && existing > expected) {
+                partial.delete()
+                existing = 0L
+            }
+
+            val sources = rankSources(AppUpdate.downloadSources(url))
+            var lastError = "没有可用的下载源"
+
+            for ((index, source) in sources.withIndex()) {
+                if (index > 0) {
+                    // 换源后重新读取续传起点（上一个源可能又写进去一些）。
+                    existing = if (partial.exists()) partial.length() else 0L
+                    _state.value = UpdateState.Downloading(
+                        release, existing, expected, source.label, existing > 0,
+                    )
+                }
+                when (val result = trySource(source, partial, existing, expected, release)) {
+                    is SourceResult.Done -> {
+                        if (!isComplete(partial, expected)) {
+                            lastError = "下载不完整（${partial.length()} / $expected 字节）"
+                            continue
+                        }
+                        // 只保留当前版本的包，清掉历史残留。
+                        downloadDir.listFiles()?.forEach { file ->
+                            if (file != partial) runCatching { file.delete() }
+                        }
+                        if (target.exists()) target.delete()
+                        if (!partial.renameTo(target)) {
+                            partial.copyTo(target, overwrite = true)
+                            partial.delete()
+                        }
+                        return@withContext target
+                    }
+
+                    is SourceResult.Switch -> {
+                        lastError = result.reason
+                        // 还有别的源可试就继续；这是最后一个源则循环自然结束。
+                    }
+                }
+            }
+            throw IOException(lastError)
+        }
+
+    /** 并发探测每个源读取 [AppUpdate.PROBE_BYTES] 的实测速率（字节/秒），从快到慢排序。 */
+    private suspend fun rankSources(sources: List<AppUpdate.DownloadSource>): List<AppUpdate.DownloadSource> =
+        coroutineScope {
+            val measured = sources.map { source ->
+                async(Dispatchers.IO) { source to probeSpeed(source) }
+            }.awaitAll()
+            val alive = measured.filter { it.second > 0 }
+                .sortedByDescending { it.second }
+                .map { it.first }
+            val dead = measured.filter { it.second <= 0 }.map { it.first }
+            alive + dead
+        }
+
+    /**
+     * 探测单个源。按耗时折算 B/s——只数读到的字节数会让 15 KB/s 的慢源
+     * 在 6 秒内也读满窗口，排序就失去区分度。读到的内容不足视为错误页。
+     */
+    private fun probeSpeed(source: AppUpdate.DownloadSource): Long {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(source.url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = PROBE_TIMEOUT_MS
+                readTimeout = PROBE_TIMEOUT_MS
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", USER_AGENT)
+                setRequestProperty("Range", "bytes=0-${AppUpdate.PROBE_BYTES - 1}")
+            }
+            if (connection.responseCode !in 200..299) return 0L
+            val started = System.currentTimeMillis()
+            var got = 0
+            val buffer = ByteArray(8 * 1024)
+            connection.inputStream.use { input ->
+                while (got < AppUpdate.PROBE_BYTES) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    got += read
+                }
+            }
+            val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(1)
+            if (got < MIN_PROBE_BYTES) 0L else got * 1000L / elapsed
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            0L
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private sealed interface SourceResult {
+        data object Done : SourceResult
+        data class Switch(val reason: String) : SourceResult
+    }
+
+    /** 用单个源写 `.part`，已有内容时带 Range 续传；速度过低就返回 Switch 换源。 */
+    private suspend fun trySource(
+        source: AppUpdate.DownloadSource,
+        partial: File,
+        startAt: Long,
+        expected: Long,
+        release: ReleaseInfo,
+    ): SourceResult = withContext(Dispatchers.IO) {
+        val connection: HttpURLConnection
+        try {
+            connection = (URL(source.url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "LumaGA/${AppUpdate.currentVersion}")
+                setRequestProperty("User-Agent", USER_AGENT)
+                if (startAt > 0) setRequestProperty("Range", "bytes=$startAt-")
             }
+        } catch (e: Exception) {
+            return@withContext SourceResult.Switch("连接失败：${e.javaClass.simpleName}")
+        }
+
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) return@withContext SourceResult.Switch("HTTP $code")
+            val append = code == 206 && startAt > 0
+            val remaining = connection.contentLengthLong
+            val total = when {
+                expected > 0 -> expected
+                append && remaining > 0 -> startAt + remaining
+                else -> remaining
+            }
+            var written = if (append) startAt else 0L
+            var lastReported = written
+            var windowAt = System.currentTimeMillis()
+            var windowBytes = 0L
+
+            val raf = RandomAccessFile(partial, "rw")
             try {
-                val code = connection.responseCode
-                if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                val total =
-                    connection.contentLengthLong.takeIf { it > 0 } ?: release.apkSize
-                var downloaded = 0L
-                var lastReported = 0L
+                if (append) raf.seek(startAt) else raf.setLength(0L)
                 connection.inputStream.use { input ->
-                    partial.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            downloaded += read
-                            // Publishing every chunk would recompose ~1000
-                            // times over a 60MB APK; 512KB steps is plenty.
-                            if (downloaded - lastReported >= PROGRESS_STEP_BYTES) {
-                                lastReported = downloaded
-                                _state.value =
-                                    UpdateState.Downloading(release, downloaded, total)
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        raf.write(buffer, 0, read)
+                        written += read
+                        windowBytes += read
+
+                        // 每 512KB 或速度窗口到点时更新一次 UI，避免疯狂重组。
+                        val now = System.currentTimeMillis()
+                        if (written - lastReported >= PROGRESS_STEP_BYTES ||
+                            now - windowAt >= SPEED_WINDOW_MS
+                        ) {
+                            val speed = windowBytes * 1000L / (now - windowAt).coerceAtLeast(1)
+                            lastReported = written
+                            windowAt = now
+                            windowBytes = 0L
+                            _state.value = UpdateState.Downloading(
+                                release, written, total, source.label, append,
+                            )
+                            // 还有别的源可试、没下完、且明显过慢 —— 换源，字节保留。
+                            if (speed > 0L && speed < AppUpdate.MIN_SPEED_BPS) {
+                                return@withContext SourceResult.Switch(
+                                    "当前源过慢（${speed / 1024} KB/s）",
+                                )
                             }
                         }
                     }
                 }
-                if (total > 0 && downloaded < total) {
-                    throw IllegalStateException("incomplete download")
-                }
-                if (!partial.renameTo(target)) {
-                    throw IllegalStateException("cannot finalize ${target.name}")
-                }
-                target
             } finally {
-                connection.disconnect()
-                partial.delete()
+                raf.close()
             }
+
+            if (total > 0 && written < total) {
+                return@withContext SourceResult.Switch("连接中断（$written / $total）")
+            }
+            SourceResult.Done
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: IOException) {
+            SourceResult.Switch("网络中断：${e.message ?: "IO 异常"}")
+        } finally {
+            connection.disconnect()
         }
+    }
+
+    private fun isComplete(file: File, expected: Long): Boolean =
+        file.exists() && file.length() > 0 && (expected <= 0 || file.length() == expected)
 
     private fun Throwable.readableMessage(): String =
         message?.takeIf { it.isNotBlank() } ?: this::class.java.simpleName
@@ -222,8 +391,13 @@ class UpdateModel(
         /** Sentinel message for "the release has no APK asset". */
         const val NO_ASSET = "no-apk-asset"
 
+        private val USER_AGENT: String = "LumaGA/" + BuildConfig.VERSION_NAME
+        private const val PROBE_TIMEOUT_MS = 6_000
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 30_000
         private const val PROGRESS_STEP_BYTES = 512L * 1024
+        /** 速度统计窗口，太短会被 TCP 慢启动干扰。 */
+        private const val SPEED_WINDOW_MS = 8_000L
+        private const val MIN_PROBE_BYTES = 4 * 1024
     }
 }

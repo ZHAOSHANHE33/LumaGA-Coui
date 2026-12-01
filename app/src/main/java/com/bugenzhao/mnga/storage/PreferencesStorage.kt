@@ -149,10 +149,15 @@ class PreferencesStorage(private val prefs: SharedPreferences) {
     val useInAppSafari = boolPref("useInAppSafari", true)
     val topicListHideBlocked = boolPref("topicListHideBlocked", false)
     val topicListShowRefreshButton = boolPref("topicListShowRefreshButton", true)
+
+    /** 跟随壁纸取色（Android 12+）。默认开启，与财联社那版的处理一致。 */
+    val dynamicColorEnabled = boolPref("dynamicColorEnabled", true)
     val topicListSwipeToFavor = boolPref("topicListSwipeToFavor", true)
     val topicListShowForumShortcut = boolPref("topicListShowForumShortcut", true)
     val topicListSubjectMulticolor = boolPref("topicListSubjectMulticolor", true)
-    val topicListRowStyle = boolPref("topicListRowStyle", false)
+    // 默认走无头像的紧凑列表：NGA 列表的头像信息量低，去掉后标题能多占一行，
+    // 也贴合 ColorOS 列表的排版习惯。设置里仍可切回带头像的样式。
+    val topicListRowStyle = boolPref("topicListRowStyle", true)
     val alwaysPortraitOnPhone = boolPref("alwaysPortraitOnPhone", false)
     val postRowShowUserRegDate = boolPref("postRowShowUserRegDate", false)
     val postRowShowAuthorIndicator = boolPref("postRowShowAuthorIndicator", true)

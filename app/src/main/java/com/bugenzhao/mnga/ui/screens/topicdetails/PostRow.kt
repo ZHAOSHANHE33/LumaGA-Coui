@@ -50,7 +50,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.bugenzhao.mnga.ui.coui.AppBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -405,7 +405,7 @@ private fun PostAttachmentsSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    AppBottomSheet(onDismissRequest = onDismiss) {
         AttachmentsView(
             attachments = post.attachmentsList,
             onViewImage = { urls, current ->
@@ -830,7 +830,7 @@ private fun BlockedContent(
                 }
             },
     ) {
-        // 正文最小高度：随正文字号缩放（默认 48dp），避免单行内容显得局促。
+        // 正文最小高度：两行正文（16sp × 行高 1.5），避免单行内容显得局促。
         PostContent(
             post = post,
             env = ContentEnv(actions = contentActions),

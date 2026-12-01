@@ -312,13 +312,13 @@ fun TopicRow(
                 onClick = { onClick?.invoke() },
                 onLongClick = { onLongClick?.invoke() },
             ),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
     ) {
         if (avatarless) {
             Column(
-                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (blocked) {
                     BlockedSubjectView()

@@ -30,13 +30,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.bugenzhao.mnga.ui.coui.AppScaffold
 import androidx.compose.material3.Surface
+import com.itos.coui.segmentbutton.SegmentedControl
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import com.bugenzhao.mnga.ui.coui.AppTopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -201,9 +199,9 @@ fun UserProfileScreen(
         if (resolvedUser.isAnonymousUser) L.str(context, "Anonymous User")
         else displayName.ifEmpty { L.str(context, "User Profile") }
 
-    Scaffold(
+    AppScaffold(
         topBar = {
-            TopAppBar(
+            AppTopAppBar(
                 title = {
                     Column {
                         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -322,18 +320,12 @@ fun UserProfileScreen(
                     }
                 } else {
                     item(key = "tabs") {
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            ProfileTab.entries.forEachIndexed { index, entry ->
-                                SegmentedButton(
-                                    selected = tab.value == entry,
-                                    onClick = { tab.value = entry },
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = index,
-                                        count = ProfileTab.entries.size,
-                                    ),
-                                ) { Text(L.str(context, entry.labelKey)) }
-                            }
-                        }
+                        SegmentedControl(
+                            modifier = Modifier.fillMaxWidth(),
+                            labels = ProfileTab.entries.map { L.str(context, it.labelKey) },
+                            selectedIndex = ProfileTab.entries.indexOf(tab.value),
+                            onSelected = { tab.value = ProfileTab.entries[it] },
+                        )
                     }
 
                     if (tab.value == ProfileTab.TOPICS) {

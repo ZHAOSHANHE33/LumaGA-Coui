@@ -2,18 +2,24 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
 android {
     namespace = "com.bugenzhao.mnga"
-    compileSdk = 36
+    // COUI 0.0.1-alpha17 requires compileSdk 37 with minor API level 1, and
+    // declares AGP 9.1.0 as its floor.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     // Release signing credentials. The keystore and passwords live in
     // app/release-keystore.properties, which is git-ignored; a backup copy is
     // kept under ~/Documents/LumaGA-release-signing/. Without the properties
-    // file (e.g. fresh clones) the release build stays unsigned.
+    // file the release build falls back to the debug key so a self-built APK is
+    // still installable.
     val releaseKeystorePropertiesFile = rootProject.file("app/release-keystore.properties")
     val releaseKeystoreProperties = Properties().apply {
         if (releaseKeystorePropertiesFile.exists()) {
@@ -23,10 +29,11 @@ android {
 
     defaultConfig {
         applicationId = "com.bugenzhao.mnga"
-        minSdk = 26
-        targetSdk = 36
-        versionCode = 10121
-        versionName = "1.1.21"
+        minSdk = 36
+        targetSdk = 37
+        versionCode = 10124
+        // 带后缀便于一眼区分是自编的 COUI 版本，而不是商店/官方原版
+        versionName = "1.1.24-coui"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -35,20 +42,25 @@ android {
         val buglyAppId = (project.findProperty("buglyAppId") as? String).orEmpty()
         buildConfigField("String", "BUGLY_APP_ID", "\"$buglyAppId\"")
         buildConfigField("boolean", "BUGLY_ENABLED", "${buglyAppId.isNotEmpty()}")
+
+        // The Rust logic backend ships prebuilt .so files for three ABIs. Only
+        // the arm64 slice is needed on a real device; dropping the emulator
+        // slices removes ~33 MB from the APK.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     signingConfigs {
-        // Checked-in debug keystore (standard debug credentials) so CI builds
-        // are signature-compatible with local builds and can upgrade-install
-        // over them.
+        // Checked-in debug keystore (standard debug credentials) so that
+        // self-built APKs install over each other.
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
-        // Release signing (credentials from app/release-keystore.properties,
-        // see the note at the top of the android block).
+        // Release signing (credentials from app/release-keystore.properties).
         create("release") {
             if (releaseKeystorePropertiesFile.exists()) {
                 storeFile = file(releaseKeystoreProperties["storeFile"] as String)
@@ -61,10 +73,19 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 代码压缩 + 资源压缩：编译已搬到 GitHub Actions（90 分钟超时 +
+            // Gradle 缓存），本地编译慢不再是理由。JNI 桥接 / protobuf / Bugly /
+            // Coil 的 keep 规则均已就位（app/proguard-rules.pro 与 logic/consumer-rules.pro），
+            // 实测可将 APK 从 ~37 MB 降到 ~25 MB。
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (releaseKeystorePropertiesFile.exists()) {
-                signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (releaseKeystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                // Self-use builds have no release key on disk; debug signing
+                // keeps the output installable.
+                signingConfigs.getByName("debug")
             }
         }
     }
@@ -81,21 +102,11 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
-    }
-}
-
-// Name the release APK after the app version, e.g. LumaGA_1.1.16.apk,
-// so CI artifacts and manual Releases uploads carry the version.
-androidComponents {
-    onVariants(selector().withBuildType("release")) { variant ->
-        variant.outputs.forEach { output ->
-            // outputFileName lives on the impl class, not the VariantOutput
-            // interface; fail loudly if a future AGP bump moves it, instead
-            // of silently shipping app-release.apk again.
-            val impl = output as? com.android.build.api.variant.impl.VariantOutputImpl
-                ?: error("APK naming: output is not VariantOutputImpl — AGP surface changed?")
-            val versionName = output.versionName.orNull ?: android.defaultConfig.versionName
-            impl.outputFileName = "LumaGA_${versionName}.apk"
+        // AGP 9 默认不再压缩 dex（useLegacyPackaging 默认 false），55 MB 的
+        // dex 会原样 STORED 进 APK，导致包体从 36 MB 涨到 77 MB。
+        // 重新开启压缩后 dex 会压到约 15 MB，APK 回到 36 MB 左右。
+        dex {
+            useLegacyPackaging = true
         }
     }
 }
@@ -125,6 +136,14 @@ dependencies {
     implementation(libs.bugly.crashreport)
     implementation(libs.bugly.nativecrashreport)
     implementation(libs.kotlinx.coroutines.android)
+
+    // COUI (ColorOS 17「凝光视效」) components, plus the Material 3 bridge so
+    // the Material components we keep (Text, Icon, LazyColumn, ...) inherit the
+    // COUI color scheme instead of the M3 baseline.
+    implementation(libs.coui)
+    implementation(libs.coui.material3)
+    implementation(libs.coui.icons)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     // Instrumented tests (currently not run in CI; the emulator workflow was

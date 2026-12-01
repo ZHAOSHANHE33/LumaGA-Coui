@@ -175,7 +175,10 @@ object StickerImages {
     fun model(name: String): String {
         val normalized = normalize(name)
         return if (normalized in Stickers.all) {
-            assetBase + normalized + ".png"
+            // '|' is not a legal filename character on Windows, so the bundled
+            // asset files store the separator as '_'. The sticker catalog keeps
+            // the canonical '|' form because it also drives the BBCode output.
+            assetBase + normalized.replace('|', '_') + ".png"
         } else {
             URLs.attachmentURL(normalized) ?: URLs.attachmentURL("$normalized.png") ?: normalized
         }

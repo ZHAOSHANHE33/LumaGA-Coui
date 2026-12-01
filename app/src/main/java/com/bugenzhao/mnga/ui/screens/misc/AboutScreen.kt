@@ -18,9 +18,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import com.bugenzhao.mnga.ui.coui.AppScaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import com.bugenzhao.mnga.ui.coui.AppTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +37,7 @@ import com.bugenzhao.mnga.ui.components.GroupedList
 import com.bugenzhao.mnga.ui.components.GroupedRow
 import com.bugenzhao.mnga.ui.components.RowChevron
 import com.bugenzhao.mnga.ui.nav.Navigator
+import com.bugenzhao.mnga.ui.nav.Route
 import com.bugenzhao.mnga.util.Constants
 import com.bugenzhao.mnga.util.L
 
@@ -55,9 +56,9 @@ fun AboutScreen(navigator: Navigator? = null) {
 
     BackHandler(enabled = navigator != null && navigator.size > 1) { navigator?.pop() }
 
-    Scaffold(
+    AppScaffold(
         topBar = {
-            TopAppBar(
+            AppTopAppBar(
                 title = { Text(L.str(context, "About")) },
                 navigationIcon = {
                     IconButton(onClick = { navigator?.pop() }) {
@@ -100,7 +101,7 @@ fun AboutScreen(navigator: Navigator? = null) {
             }
 
             item(key = "update") {
-                GroupedList { Column { CheckForUpdatesRow() } }
+                GroupedList { Column { CheckForUpdatesRow { navigator?.push(Route.Update) } } }
             }
 
             item(key = "links") {
@@ -132,6 +133,4 @@ fun AboutScreen(navigator: Navigator? = null) {
             }
         }
     }
-
-    UpdateFlowDialogs()
 }

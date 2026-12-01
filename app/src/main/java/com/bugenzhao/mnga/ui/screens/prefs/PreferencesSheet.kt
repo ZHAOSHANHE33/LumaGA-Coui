@@ -18,27 +18,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
+import com.bugenzhao.mnga.ui.coui.AppScaffold
+import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.bugenzhao.mnga.ui.coui.AppTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -69,11 +66,12 @@ import com.bugenzhao.mnga.ui.components.RowChevron
 import com.bugenzhao.mnga.ui.nav.Navigator
 import com.bugenzhao.mnga.ui.nav.Route
 import com.bugenzhao.mnga.ui.screens.misc.CheckForUpdatesRow
-import com.bugenzhao.mnga.ui.screens.misc.UpdateFlowDialogs
 import com.bugenzhao.mnga.ui.theme.FontScale
 import com.bugenzhao.mnga.util.DownloadDestination
 import com.bugenzhao.mnga.util.L
 import kotlinx.coroutines.launch
+import com.bugenzhao.mnga.ui.coui.AppDialog
+import com.itos.coui.dialog.CouiDialogAction
 
 /** Which picker dialog is currently presented. */
 private enum class PickerKind {
@@ -113,6 +111,7 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
 
     val colorSchemeRaw by prefs.colorSchemeRaw.flow.collectAsState()
     val themeColorRaw by prefs.themeColorRaw.flow.collectAsState()
+    val dynamicColor by prefs.dynamicColorEnabled.flow.collectAsState()
     val topicListFontScalePercent by prefs.topicListFontScalePercent.flow.collectAsState()
     val postContentFontScalePercent by prefs.postContentFontScalePercent.flow.collectAsState()
     val alwaysPortrait by prefs.alwaysPortraitOnPhone.flow.collectAsState()
@@ -203,9 +202,9 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
     val resumeFrom = TopicResumeFrom.fromRaw(resumeFromRaw)
     val dateTimeStrategy = DateTimeStrategy.fromRaw(dateTimeStrategyRaw)
 
-    Scaffold(
+    AppScaffold(
         topBar = {
-            TopAppBar(
+            AppTopAppBar(
                 title = { Text(L.str(context, "Settings")) },
                 navigationIcon = {
                     IconButton(onClick = { dismiss() }) {
@@ -245,6 +244,11 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                             postContentPercent = FontScale.normalizePercent(postContentFontScalePercent),
                         ),
                         onClick = { pushScreen(Route.FontSizeSettings) },
+                    )
+                    SwitchRow(
+                        title = "跟随壁纸取色",
+                        checked = dynamicColor,
+                        onChange = { prefs.dynamicColorEnabled.value = it },
                     )
                     SwitchRow(
                         title = L.str(context, "Lock Screen Rotation"),
@@ -479,7 +483,7 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                         title = L.str(context, "About"),
                         onClick = { pushScreen(Route.About) },
                     )
-                    CheckForUpdatesRow()
+                    CheckForUpdatesRow { navigator?.push(Route.Update) }
                 }
             }
             // endregion
@@ -576,10 +580,6 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
         null -> {}
     }
     // endregion
-
-    // The update flow's dialogs, so a check started here stays visible while
-    // the settings sheet is open.
-    UpdateFlowDialogs()
 }
 
 // region row components
@@ -687,48 +687,52 @@ private fun <T> PickerDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                options.forEach { option ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                onSelect(option.value)
-                                onDismiss()
-                            }
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        RadioButton(
-                            selected = option.value == selected,
-                            onClick = null,
-                        )
-                        if (option.dot != null) {
-                            Box(Modifier.size(16.dp).background(option.dot, CircleShape))
+        title = title,
+        confirmAction = CouiDialogAction(
+            text = L.str(context, "Cancel"),
+            onClick = onDismiss,
+        ),
+    ) {
+        // 不要在这里再套 verticalScroll：COUI 的 Dialog 内部已经会在内容
+        // 超过可用高度时自动加滚动（Dialog.kt 里按 naturalHeight 判断）。
+        // 嵌套可滚动组件会让内层拿到无限高度约束，直接抛
+        // IllegalStateException —— 主题色有 13 个选项，最容易触发。
+        Column {
+            options.forEach { option ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            onSelect(option.value)
+                            onDismiss()
                         }
-                        option.icon?.let { icon ->
-                            Icon(
-                                icon,
-                                contentDescription = null,
-                                tint = option.iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Text(option.label)
+                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    RadioButton(
+                        selected = option.value == selected,
+                        onClick = null,
+                    )
+                    if (option.dot != null) {
+                        Box(Modifier.size(16.dp).background(option.dot, CircleShape))
                     }
+                    option.icon?.let { icon ->
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            tint = option.iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Text(option.label)
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(L.str(context, "Cancel")) }
-        },
-    )
+        }
+    }
 }
 
 // endregion

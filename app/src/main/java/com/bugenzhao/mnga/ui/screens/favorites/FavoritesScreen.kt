@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.Create
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -32,13 +31,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import com.bugenzhao.mnga.ui.coui.AppScaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.bugenzhao.mnga.ui.coui.AppTopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -84,6 +83,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.bugenzhao.mnga.ui.coui.AppDialog
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.dialog.CouiDialogActionStyle
 
 /** The default folder forced first, mirroring `sortedFolders`. */
 private fun List<FavoriteTopicFolder>.sortedFolders(): List<FavoriteTopicFolder> =
@@ -154,9 +156,9 @@ fun FavoritesScreen(navigator: Navigator, initialFolderId: String? = null) {
         }
     }
 
-    Scaffold(
+    AppScaffold(
         topBar = {
-            TopAppBar(
+            AppTopAppBar(
                 title = {
                     Column {
                         Text(
@@ -234,45 +236,38 @@ fun FavoritesScreen(navigator: Navigator, initialFolderId: String? = null) {
 
     // Rename dialog.
     if (showingRename) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showingRename = false },
-            title = { Text(L.str(context, "Rename Folder")) },
-            text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    placeholder = { Text(L.str(context, "Folder Name")) },
-                    singleLine = true,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
+            title = L.str(context, "Rename Folder"),
+            confirmAction = CouiDialogAction(
+                text = L.str(context, "Done"),
+                onClick = {
                     modifyCurrent { it.setRename(newName) }
                     showingRename = false
-                }) { Text(L.str(context, "Done")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showingRename = false }) {
-                    Text(L.str(context, "Cancel"))
-                }
-            },
-        )
+                },
+                style = CouiDialogActionStyle.Primary,
+            ),
+            dismissAction = CouiDialogAction(
+                text = L.str(context, "Cancel"),
+                onClick = { showingRename = false },
+            ),
+        ) {
+            OutlinedTextField(
+                value = newName,
+                onValueChange = { newName = it },
+                placeholder = { Text(L.str(context, "Folder Name")) },
+                singleLine = true,
+            )
+        }
     }
     // Create-folder dialog.
     if (showingCreate) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showingCreate = false },
-            title = { Text(L.str(context, "New Folder")) },
-            text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    placeholder = { Text(L.str(context, "Folder Name")) },
-                    singleLine = true,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
+            title = L.str(context, "New Folder"),
+            confirmAction = CouiDialogAction(
+                text = L.str(context, "Done"),
+                onClick = {
                     val name = newName.trim()
                     showingCreate = false
                     if (name.isNotEmpty()) {
@@ -283,31 +278,39 @@ fun FavoritesScreen(navigator: Navigator, initialFolderId: String? = null) {
                             }
                         }
                     }
-                }) { Text(L.str(context, "Done")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showingCreate = false }) {
-                    Text(L.str(context, "Cancel"))
-                }
-            },
-        )
+                },
+                style = CouiDialogActionStyle.Primary,
+            ),
+            dismissAction = CouiDialogAction(
+                text = L.str(context, "Cancel"),
+                onClick = { showingCreate = false },
+            ),
+        ) {
+            OutlinedTextField(
+                value = newName,
+                onValueChange = { newName = it },
+                placeholder = { Text(L.str(context, "Folder Name")) },
+                singleLine = true,
+            )
+        }
     }
     // Delete confirmation.
     if (showingDeleteConfirmation) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showingDeleteConfirmation = false },
-            title = { Text(L.str(context, "Delete the folder and all its topics?")) },
-            confirmButton = {
-                TextButton(onClick = {
+            title = L.str(context, "Delete the folder and all its topics?"),
+            confirmAction = CouiDialogAction(
+                text = L.str(context, "Delete"),
+                onClick = {
                     modifyCurrent { it.setDelete(true) }
                     showingDeleteConfirmation = false
-                }) { Text(L.str(context, "Delete")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showingDeleteConfirmation = false }) {
-                    Text(L.str(context, "Cancel"))
-                }
-            },
+                },
+                style = CouiDialogActionStyle.Primary,
+            ),
+            dismissAction = CouiDialogAction(
+                text = L.str(context, "Cancel"),
+                onClick = { showingDeleteConfirmation = false },
+            ),
         )
     }
 }
