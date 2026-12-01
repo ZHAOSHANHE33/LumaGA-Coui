@@ -202,7 +202,24 @@ jobs:
           sed -i "s/versionName[[:space:]]*=[[:space:]]*\"[^\"]*\"/versionName = \"${NEW_NAME}\"/" "${FILE}"
           grep -n "versionCode\|versionName" "${FILE}" | head -3
 
-          git add "${FILE}"
+          # 自动写 CHANGELOG：build-apk.yml 会抽取当前版本段落作为 Release 说明，
+          # 不写的话更新页只能显示「常规构建」。
+          UPSTREAM_LOG=$(git log --oneline "origin/main..upstream/main" --format='- %s' | head -20)
+          ENTRY_FILE=$(mktemp)
+          {
+            echo "## [${NEW_NAME}] - $(date +%Y-%m-%d)"
+            echo
+            echo "### 🔄 同步上游 Duzc01/LumaGA"
+            echo
+            echo "${UPSTREAM_LOG:-（无提交摘要）}"
+            echo
+          } > "${ENTRY_FILE}"
+          awk -v ef="${ENTRY_FILE}" 'BEGIN{done=0} /^## \[/ && !done {while((getline line < ef)>0) print line; close(ef); done=1} {print}' CHANGELOG.md > CHANGELOG.new
+          mv CHANGELOG.new CHANGELOG.md
+          rm -f "${ENTRY_FILE}"
+          echo "已写入 CHANGELOG：${NEW_NAME}"
+
+          git add "${FILE}" CHANGELOG.md
           git commit -m "chore: 同步上游后递增版本 ${BASE_NAME} -> ${NEW_NAME}（code ${BASE_CODE} -> ${NEW_CODE}）"
           {
             echo "name=${NEW_NAME}"
