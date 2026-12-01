@@ -1,0 +1,22 @@
+# 统一文本文件为 LF，避免与上游（LF 仓库）merge 时因换行符差异产生全文假冲突。
+# 本仓库最初由 Windows 上的源码 zip 铺平创建，文本文件被存成了 CRLF，
+# 导致上游任何一次改动都会被 git 视为整文件重写。
+* text=auto eol=lf
+
+# Windows 批处理必须保持 CRLF。
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 二进制文件不做换行转换。
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.so binary
+*.jar binary
+*.keystore binary
+*.apk binary
+*.zip binary
+*.ttf binary
+*.otf binary
