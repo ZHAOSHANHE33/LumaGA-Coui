@@ -1,0 +1,255 @@
+name: Sync Upstream (Duzc01/LumaGA)
+
+# 每天自动检查上游 Duzc01/LumaGA，有新提交时：
+#   - 合并干净           → 递增版本号 → push main → 触发 build-apk.yml 编译发版
+#   - 只有 so 冲突       → 保持「仅保留 arm64」策略（x86/x86_64 继续删除）
+#   - 只有 build.gradle  → 保留本仓版本（含 COUI 依赖 / R8 / 签名 / ABI 过滤）
+#   - 其他文件冲突       → 放弃本次同步（仓库零改动）+ 开 Issue 列出冲突文件
+#   - 合并后定制守卫失败 → 放弃本次同步（回滚到 origin/main）+ 开 Issue
+#
+# 前置条件：本仓已通过一次「历史嫁接」接上上游 git 祖先（2026-12-01 完成），
+# 且全仓换行符已统一为 LF（否则上游任何改动都会被当成整文件重写）。
+# 也可在 Actions 页面手动 Run workflow 立即同步。
+
+on:
+  schedule:
+    # 每天 03:00 UTC（北京时间 11:00）检查一次
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  # GITHUB_TOKEN 的 push 不会触发其他 workflow，需要显式 gh workflow run
+  actions: write
+  issues: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UPSTREAM_REPO: Duzc01/LumaGA
+      UPSTREAM_BRANCH: main
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # 没有这个变量时 gh 会去猜仓库，可能把 issue 建到上游
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+
+      - name: Check upstream for new commits
+        id: check
+        run: |
+          git fetch --no-tags upstream "${UPSTREAM_BRANCH}"
+          if git merge-base --is-ancestor "upstream/${UPSTREAM_BRANCH}" HEAD; then
+            echo "已经包含上游全部提交，无需同步。"
+            echo "has_update=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          SHA="$(git rev-parse --short=8 "upstream/${UPSTREAM_BRANCH}")"
+          echo "has_update=true" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "date=$(date +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          echo "上游新增提交："
+          git log --oneline "HEAD..upstream/${UPSTREAM_BRANCH}" | head -40
+
+      - name: Merge upstream
+        id: merge
+        if: steps.check.outputs.has_update == 'true'
+        run: |
+          set +e
+          git merge --no-ff --no-commit "upstream/${UPSTREAM_BRANCH}"
+          STATUS=$?
+          set -e
+
+          if [ $STATUS -eq 0 ]; then
+            echo "合并干净，无冲突。"
+            git commit --no-edit -m "merge: 同步上游 ${UPSTREAM_REPO}（${{ steps.check.outputs.upstream_sha }}）"
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ $STATUS -gt 1 ]; then
+            echo "merge 失败（非冲突错误），放弃本次同步。"
+            git merge --abort || true
+            echo "非冲突类合并失败" > conflict-files.txt
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CONFLICTED="$(git diff --name-only --diff-filter=U)"
+          echo "冲突文件："
+          echo "$CONFLICTED"
+
+          OTHER=""
+          for f in $CONFLICTED; do
+            case "$f" in
+              logic/src/main/jniLibs/x86/liblogic.so|logic/src/main/jniLibs/x86_64/liblogic.so)
+                # 本仓刻意只保留 arm64：上游每次 rebuild 都会重写这两个文件，
+                # 形成 modify/delete 冲突。固定策略：继续删除。
+                echo "  [so] 保持删除：$f"
+                git rm -f "$f" > /dev/null
+                ;;
+              app/build.gradle.kts)
+                # 本仓该文件含 COUI 依赖、R8、固定签名、ABI 过滤与 -coui 版本号，
+                # 整份取本仓；版本号稍后由 Bump version 步骤递增。
+                echo "  [gradle] 保留本仓版本：$f"
+                git checkout --ours -- "$f"
+                git add "$f"
+                ;;
+              *)
+                OTHER="${OTHER}${f}\n"
+                ;;
+            esac
+          done
+
+          if [ -n "$OTHER" ]; then
+            echo "存在无法自动解决的冲突，放弃本次同步："
+            printf '%b' "$OTHER"
+            git merge --abort || true
+            printf '%b' "$OTHER" > conflict-files.txt
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git commit --no-edit -m "merge: 同步上游 ${UPSTREAM_REPO}（${{ steps.check.outputs.upstream_sha }}）"
+          echo "冲突已全部自动解决。"
+          echo "conflict=false" >> "$GITHUB_OUTPUT"
+          echo "resolved=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify customizations survive
+        id: guard
+        if: steps.merge.outputs.conflict == 'false'
+        run: |
+          FAIL=0
+          ok()  { echo "  ok   $1"; }
+          bad() { echo "  FAIL $1"; FAIL=1; }
+
+          test -f app/src/main/res/raw/keep.xml && ok "keep.xml（R8 保留字符串）" || bad "keep.xml 丢失"
+          grep -q 'isMinifyEnabled = true' app/build.gradle.kts && ok "R8 代码压缩" || bad "R8 被关闭"
+          grep -q 'isShrinkResources = true' app/build.gradle.kts && ok "资源压缩" || bad "资源压缩被关闭"
+          grep -q 'arm64-v8a' app/build.gradle.kts && ok "仅 arm64 ABI" || bad "abiFilters 丢失"
+          grep -q 'versionName = ".*-coui"' app/build.gradle.kts && ok "-coui 版本后缀" || bad "版本后缀丢失"
+          grep -q 'coui' gradle/libs.versions.toml && ok "COUI 依赖" || bad "COUI 依赖丢失"
+          test -d app/src/main/java/com/bugenzhao/mnga/ui/coui && ok "COUI 组件层" || bad "COUI 组件层丢失"
+          test -f app/src/main/java/com/bugenzhao/mnga/ui/screens/misc/UpdateScreen.kt && ok "应用内更新页" || bad "更新页丢失"
+          test -f app/src/main/java/com/bugenzhao/mnga/util/Localization.kt && ok "L.str 本地化" || bad "Localization.kt 丢失"
+          test -f app/src/main/java/com/bugenzhao/mnga/ui/theme/Theme.kt && ok "主题层" || bad "Theme.kt 丢失"
+
+          if [ $FAIL -ne 0 ]; then
+            echo "定制守卫未通过，放弃本次同步，回滚到 origin/main。"
+            git reset --hard origin/main
+            echo "guard=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "guard=true" >> "$GITHUB_OUTPUT"
+
+      - name: Bump version
+        id: bump
+        if: steps.merge.outputs.conflict == 'false' && steps.guard.outputs.guard == 'true'
+        run: |
+          FILE=app/build.gradle.kts
+          BASE_CODE=$(git show "origin/main:${FILE}" | sed -n 's/.*versionCode[[:space:]]*=[[:space:]]*\([0-9]\{1,\}\).*/\1/p' | head -1)
+          BASE_NAME=$(git show "origin/main:${FILE}" | sed -n 's/.*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+          UP_NAME=$(git show "upstream/main:${FILE}" | sed -n 's/.*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+
+          if [ -z "${BASE_CODE}" ] || [ -z "${BASE_NAME}" ]; then
+            echo "读不到基准版本号，跳过递增。"
+            exit 0
+          fi
+
+          CORE="${BASE_NAME%%-*}"
+          SUFFIX=""
+          if [ "${BASE_NAME}" != "${CORE}" ]; then
+            SUFFIX="-${BASE_NAME#*-}"
+          fi
+
+          MAJOR=${CORE%%.*}
+          REST=${CORE#*.}
+          MINOR=${REST%%.*}
+          PATCH=${REST#*.}
+
+          UP_CORE="${UP_NAME%%-*}"
+          UP_MAJOR=${UP_CORE%%.*}
+          UP_REST=${UP_CORE#*.}
+          UP_MINOR=${UP_REST%%.*}
+
+          # 上游大版本更高时跟随上游，避免 fork 版本号长期落后
+          if [ "${UP_MAJOR}" -gt "${MAJOR}" ] 2>/dev/null || { [ "${UP_MAJOR}" -eq "${MAJOR}" ] && [ "${UP_MINOR}" -gt "${MINOR}" ]; } 2>/dev/null; then
+            MAJOR=${UP_MAJOR}
+            MINOR=${UP_MINOR}
+            PATCH=0
+          fi
+
+          NEW_NAME="${MAJOR}.${MINOR}.$((PATCH + 1))${SUFFIX}"
+          NEW_CODE=$((BASE_CODE + 1))
+
+          sed -i "s/versionCode[[:space:]]*=[[:space:]]*[0-9]\{1,\}/versionCode = ${NEW_CODE}/" "${FILE}"
+          sed -i "s/versionName[[:space:]]*=[[:space:]]*\"[^\"]*\"/versionName = \"${NEW_NAME}\"/" "${FILE}"
+          grep -n "versionCode\|versionName" "${FILE}" | head -3
+
+          git add "${FILE}"
+          git commit -m "chore: 同步上游后递增版本 ${BASE_NAME} -> ${NEW_NAME}（code ${BASE_CODE} -> ${NEW_CODE}）"
+          {
+            echo "name=${NEW_NAME}"
+            echo "code=${NEW_CODE}"
+          } >> "$GITHUB_OUTPUT"
+          echo "版本号 ${BASE_NAME} -> ${NEW_NAME}，versionCode ${BASE_CODE} -> ${NEW_CODE}"
+
+      - name: Push and trigger build
+        if: steps.merge.outputs.conflict == 'false' && steps.guard.outputs.guard == 'true'
+        run: |
+          git push origin HEAD:main
+          # GITHUB_TOKEN 推送不会自动触发 build-apk.yml，这里显式触发。
+          gh workflow run build-apk.yml --ref main
+          echo "已推送并触发编译：${{ steps.bump.outputs.name }}"
+
+      - name: Open issue when manual work is needed
+        if: steps.check.outputs.has_update == 'true' && (steps.merge.outputs.conflict == 'true' || steps.guard.outputs.guard == 'false')
+        run: |
+          TITLE="上游有更新但需要人工处理（${{ steps.check.outputs.date }}）"
+          if [ "$(gh issue list -R "${GH_REPO}" --state open --search "${TITLE} in:title" --json number --jq 'length')" -gt 0 ]; then
+            echo "已有同类 issue，跳过创建。"
+            exit 0
+          fi
+          CONFLICTS=""
+          if [ -f conflict-files.txt ]; then
+            CONFLICTS=$(sed 's/^/- `/' conflict-files.txt | sed 's/$/`/')
+          fi
+          REASON="存在需要人工判断的代码冲突"
+          if [ "${{ steps.merge.outputs.conflict }}" != "true" ]; then
+            REASON="定制守卫未通过（COUI 改动可能被上游覆盖）"
+          fi
+          gh issue create -R "${GH_REPO}" \
+            --title "${TITLE}" \
+            --body "$(printf '%s\n' \
+              "上游 [${UPSTREAM_REPO}](https://github.com/${UPSTREAM_REPO}) 有新提交（\`${{ steps.check.outputs.upstream_sha }}\`），自动同步未能完成，**仓库未做任何改动**。" \
+              "" \
+              "**原因：** ${REASON}" \
+              "" \
+              "${CONFLICTS}" \
+              "" \
+              "**处理方式：** 本地执行" \
+              "" \
+              '```bash' \
+              "git fetch upstream && git merge upstream/main" \
+              '```' \
+              "" \
+              "解决冲突 / 恢复 COUI 定制后推送，下次同步会自动递增版本号并发版。" \
+              "" \
+              "本次运行日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            )"
