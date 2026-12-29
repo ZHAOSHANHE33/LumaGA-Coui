@@ -356,7 +356,7 @@ private fun CenterRow(
 ) {
     val colors = CouiPageDefaults.themeColors()
     val sub = subtitle
-    val resolvedIconTint = if (iconTint.isUnspecified) colors.accent else iconTint
+    val resolvedIconTint = if (iconTint == Color.Unspecified) colors.accent else iconTint
     Item(
         onClick = onClick,
         icon = {
