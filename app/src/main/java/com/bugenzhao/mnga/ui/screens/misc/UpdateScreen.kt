@@ -238,10 +238,10 @@ private fun InfoCard(current: String, latest: String?, status: String) {
     ) {
         InfoRow("当前版本", current)
         if (latest != null) {
-            Row(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)))
             InfoRow("最新版本", latest)
         }
-        Row(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)))
         InfoRow("状态", status)
     }
 }
