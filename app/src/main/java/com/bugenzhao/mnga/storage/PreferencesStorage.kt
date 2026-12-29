@@ -172,6 +172,9 @@ class PreferencesStorage(private val prefs: SharedPreferences) {
     val clockInEnabled = boolPref("clockInEnabled", false)
     val autoClockInOnLaunch = boolPref("autoClockInOnLaunch", false)
 
+    /** 崩溃时把堆栈写到 Download/LumaGA（默认开启）；关闭后不再生成任何日志文件。 */
+    val crashLogEnabled = boolPref("crashLogEnabled", true)
+
     val defaultTopicListOrderRaw = intPref("defaultTopicListOrder", 0)
     val themeColorRaw = intPref("themeColorNew", 0)
     val colorSchemeRaw = intPref("colorScheme", 0)

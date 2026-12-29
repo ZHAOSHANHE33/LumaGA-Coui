@@ -430,4 +430,7 @@
     <string name="source_code">开源仓库</string>
     <string name="an_nga_forum_client">一个 NGA 论坛客户端，移植自 MNGA。</string>
     <string name="app_name">LumaGA</string>
+    <string name="save_crash_log">保存崩溃日志</string>
+    <string name="save_crash_log_summary">闪退时在 Download/LumaGA 生成崩溃日志，关闭后不再生成。</string>
+    <string name="switch_account">切换账号</string>
 </resources>

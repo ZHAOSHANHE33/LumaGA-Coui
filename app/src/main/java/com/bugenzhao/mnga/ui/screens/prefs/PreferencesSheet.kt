@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Warning
@@ -29,9 +30,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import com.bugenzhao.mnga.ui.coui.AppTextField
 import com.bugenzhao.mnga.ui.coui.AppScaffold
+import com.itos.coui.layout.Divider
+import com.itos.coui.radiobutton.RadioButton
 import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,15 +43,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bugenzhao.mnga.App
 import com.bugenzhao.mnga.BuildConfig
@@ -122,6 +127,7 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
     val compactTopicList by prefs.topicListRowStyle.flow.collectAsState()
     val clockInEnabled by prefs.clockInEnabled.flow.collectAsState()
     val autoClockInOnLaunch by prefs.autoClockInOnLaunch.flow.collectAsState()
+    val crashLogEnabled by prefs.crashLogEnabled.flow.collectAsState()
 
     val defaultOrderRaw by prefs.defaultTopicListOrderRaw.flow.collectAsState()
     val hideBlocked by prefs.topicListHideBlocked.flow.collectAsState()
@@ -223,19 +229,30 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
             verticalArrangement = Arrangement.spacedBy(20.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            // region General
-            item(key = "general") {
-                Section(header = L.str(context, "General")) {
+            // region Appearance（默认展开）
+            item(key = "appearance") {
+                Section(
+                    header = L.str(context, "Appearance"),
+                    initiallyExpanded = true,
+                ) {
                     PickerRow(
                         title = L.str(context, "Color Scheme"),
                         valueLabel = colorSchemeLabel(context, colorScheme),
                         onClick = { picker = PickerKind.COLOR_SCHEME },
                     )
+                    Divider()
                     PickerRow(
                         title = L.str(context, "Theme Color"),
                         valueLabel = L.str(context, themeColor.label),
                         onClick = { picker = PickerKind.THEME_COLOR },
                     )
+                    Divider()
+                    SwitchRow(
+                        title = "跟随壁纸取色",
+                        checked = dynamicColor,
+                        onChange = { prefs.dynamicColorEnabled.value = it },
+                    )
+                    Divider()
                     PickerRow(
                         title = L.str(context, "Font Size"),
                         valueLabel = fontSizeSummaryLabel(
@@ -245,160 +262,19 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                         ),
                         onClick = { pushScreen(Route.FontSizeSettings) },
                     )
-                    SwitchRow(
-                        title = "跟随壁纸取色",
-                        checked = dynamicColor,
-                        onChange = { prefs.dynamicColorEnabled.value = it },
-                    )
+                    Divider()
                     SwitchRow(
                         title = L.str(context, "Lock Screen Rotation"),
                         checked = alwaysPortrait,
                         onChange = { prefs.alwaysPortraitOnPhone.value = it },
                     )
-                    SwitchRow(
-                        title = L.str(context, "Always Use In-App WebView"),
-                        checked = useInAppSafari,
-                        onChange = { prefs.useInAppSafari.value = it },
-                    )
-                    NavigationRow(
-                        title = L.str(context, "Block Contents"),
-                        onClick = { pushScreen(Route.BlockWords) },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Sync Favorites"),
-                        checked = useRemote,
-                        onChange = { next ->
-                            App.favoriteForums.useRemote.value = next
-                            scope.launch { App.favoriteForums.sync() }
-                        },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Use NGA Classic Icon"),
-                        checked = useClassicIcon,
-                        onChange = { next ->
-                            prefs.useClassicIcon.value = next
-                            applyLauncherIcon(context, next)
-                        },
-                    )
-                }
-            }
-            // endregion
-            // region Topic List
-            item(key = "topic-list") {
-                Section(header = L.str(context, "Topic List")) {
-                    PickerRow(
-                        title = L.str(context, "Default Order"),
-                        valueLabel = orderLabel(context, defaultOrder),
-                        onClick = { picker = PickerKind.ORDER },
-                    )
-                    PickerRow(
-                        title = L.str(context, "Blocked Topics Style"),
-                        valueLabel = if (hideBlocked) {
-                            L.str(context, "Hide Topic")
-                        } else {
-                            L.str(context, "Redact Subject")
-                        },
-                        onClick = { picker = PickerKind.HIDE_BLOCKED },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Show Forum Shortcuts"),
-                        checked = showForumShortcut,
-                        onChange = { prefs.topicListShowForumShortcut.value = it },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Multicolor Subject"),
-                        checked = subjectMulticolor,
-                        onChange = { prefs.topicListSubjectMulticolor.value = it },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Compact Topic List"),
-                        checked = compactTopicList,
-                        onChange = { prefs.topicListRowStyle.value = it },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Refresh Button"),
-                        checked = showRefreshButton,
-                        onChange = { prefs.topicListShowRefreshButton.value = it },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Swipe to Favorite"),
-                        checked = swipeToFavor,
-                        onChange = { prefs.topicListSwipeToFavor.value = it },
-                    )
-                }
-            }
-            // endregion
-
-            // region Topic Details
-            item(key = "topic-details") {
-                Section(
-                    header = L.str(context, "Topic Details"),
-                    footer = L.str(context, "Web API Explained"),
-                ) {
-                    PickerRow(
-                        title = L.str(context, "Web API"),
-                        valueLabel = webApiStrategyLabel(context, webApiStrategy),
-                        onClick = { picker = PickerKind.WEB_API },
-                    )
-                    PickerRow(
-                        title = L.str(context, "Resume Reading Progress"),
-                        valueLabel = resumeFromLabel(context, resumeFrom),
-                        onClick = { picker = PickerKind.RESUME },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Auto Open in Browser when Banned"),
-                        checked = autoOpenInBrowserWhenBanned,
-                        onChange = { prefs.autoOpenInBrowserWhenBanned.value = it },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Quick Page Jump"),
-                        checked = showQuickPageJump,
-                        onChange = { prefs.topicDetailsShowQuickPageJump.value = it },
-                    )
-                }
-            }
-            // endregion
-
-            // region Post Row
-            item(key = "post-row") {
-                Section(header = L.str(context, "Post Row")) {
-                    PickerRow(
-                        title = L.str(context, "Date Display"),
-                        valueLabel = dateTimeStrategyLabel(context, dateTimeStrategy),
-                        onClick = { picker = PickerKind.DATE_TIME },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Show Signature"),
-                        checked = showSignature,
-                        onChange = { prefs.showSignature.value = it },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Show Author Indicator"),
-                        checked = showAuthorIndicator,
-                        onChange = { prefs.postRowShowAuthorIndicator.value = it },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Show User Register Date"),
-                        checked = showUserRegDate,
-                        onChange = { prefs.postRowShowUserRegDate.value = it },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Dim Images in Dark Mode"),
-                        checked = dimImages,
-                        onChange = { prefs.postRowDimImagesInDarkMode.value = it },
-                    )
-                }
-            }
-            // endregion
-
-            // region Appearance
-            item(key = "appearance") {
-                Section(header = L.str(context, "Appearance")) {
+                    Divider()
                     SwitchRow(
                         title = L.str(context, "Always Share Image as File"),
                         checked = alwaysShareImageAsFile,
                         onChange = { prefs.alwaysShareImageAsFile.value = it },
                     )
+                    Divider()
                     DownloadLocationRow(
                         title = L.str(context, "Download Location"),
                         valueLabel = DownloadDestination.label(downloadDirectoryUri),
@@ -417,9 +293,212 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
             }
             // endregion
 
-            // region Backend
+            // region General（默认展开）
+            item(key = "general") {
+                Section(
+                    header = L.str(context, "General"),
+                    initiallyExpanded = true,
+                ) {
+                    SwitchRow(
+                        title = L.str(context, "Always Use In-App WebView"),
+                        checked = useInAppSafari,
+                        onChange = { prefs.useInAppSafari.value = it },
+                    )
+                    Divider()
+                    NavigationRow(
+                        title = L.str(context, "Block Contents"),
+                        onClick = { pushScreen(Route.BlockWords) },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Sync Favorites"),
+                        checked = useRemote,
+                        onChange = { next ->
+                            App.favoriteForums.useRemote.value = next
+                            scope.launch { App.favoriteForums.sync() }
+                        },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Use NGA Classic Icon"),
+                        checked = useClassicIcon,
+                        onChange = { next ->
+                            prefs.useClassicIcon.value = next
+                            applyLauncherIcon(context, next)
+                        },
+                    )
+                }
+            }
+            // endregion
+
+            // region Topic List（默认折叠，标题右侧显示当前排序）
+            item(key = "topic-list") {
+                Section(
+                    header = L.str(context, "Topic List"),
+                    summary = orderLabel(context, defaultOrder),
+                    initiallyExpanded = false,
+                ) {
+                    PickerRow(
+                        title = L.str(context, "Default Order"),
+                        valueLabel = orderLabel(context, defaultOrder),
+                        onClick = { picker = PickerKind.ORDER },
+                    )
+                    Divider()
+                    PickerRow(
+                        title = L.str(context, "Blocked Topics Style"),
+                        valueLabel = if (hideBlocked) {
+                            L.str(context, "Hide Topic")
+                        } else {
+                            L.str(context, "Redact Subject")
+                        },
+                        onClick = { picker = PickerKind.HIDE_BLOCKED },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Show Forum Shortcuts"),
+                        checked = showForumShortcut,
+                        onChange = { prefs.topicListShowForumShortcut.value = it },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Multicolor Subject"),
+                        checked = subjectMulticolor,
+                        onChange = { prefs.topicListSubjectMulticolor.value = it },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Compact Topic List"),
+                        checked = compactTopicList,
+                        onChange = { prefs.topicListRowStyle.value = it },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Refresh Button"),
+                        checked = showRefreshButton,
+                        onChange = { prefs.topicListShowRefreshButton.value = it },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Swipe to Favorite"),
+                        checked = swipeToFavor,
+                        onChange = { prefs.topicListSwipeToFavor.value = it },
+                    )
+                }
+            }
+            // endregion
+
+            // region Topic Details（默认折叠）
+            item(key = "topic-details") {
+                Section(
+                    header = L.str(context, "Topic Details"),
+                    summary = webApiStrategyLabel(context, webApiStrategy),
+                    footer = L.str(context, "Web API Explained"),
+                    initiallyExpanded = false,
+                ) {
+                    PickerRow(
+                        title = L.str(context, "Web API"),
+                        valueLabel = webApiStrategyLabel(context, webApiStrategy),
+                        onClick = { picker = PickerKind.WEB_API },
+                    )
+                    Divider()
+                    PickerRow(
+                        title = L.str(context, "Resume Reading Progress"),
+                        valueLabel = resumeFromLabel(context, resumeFrom),
+                        onClick = { picker = PickerKind.RESUME },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Auto Open in Browser when Banned"),
+                        checked = autoOpenInBrowserWhenBanned,
+                        onChange = { prefs.autoOpenInBrowserWhenBanned.value = it },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Quick Page Jump"),
+                        checked = showQuickPageJump,
+                        onChange = { prefs.topicDetailsShowQuickPageJump.value = it },
+                    )
+                }
+            }
+            // endregion
+
+            // region Post Row（默认折叠）
+            item(key = "post-row") {
+                Section(
+                    header = L.str(context, "Post Row"),
+                    summary = dateTimeStrategyLabel(context, dateTimeStrategy),
+                    initiallyExpanded = false,
+                ) {
+                    PickerRow(
+                        title = L.str(context, "Date Display"),
+                        valueLabel = dateTimeStrategyLabel(context, dateTimeStrategy),
+                        onClick = { picker = PickerKind.DATE_TIME },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Show Signature"),
+                        checked = showSignature,
+                        onChange = { prefs.showSignature.value = it },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Show Author Indicator"),
+                        checked = showAuthorIndicator,
+                        onChange = { prefs.postRowShowAuthorIndicator.value = it },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Show User Register Date"),
+                        checked = showUserRegDate,
+                        onChange = { prefs.postRowShowUserRegDate.value = it },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Dim Images in Dark Mode"),
+                        checked = dimImages,
+                        onChange = { prefs.postRowDimImagesInDarkMode.value = it },
+                    )
+                }
+            }
+            // endregion
+
+            // region Laboratory（默认折叠，含崩溃日志开关）
+            item(key = "laboratory") {
+                Section(
+                    header = L.str(context, "Laboratory"),
+                    initiallyExpanded = false,
+                ) {
+                    SwitchRow(
+                        title = L.str(context, "Save Crash Log"),
+                        subtitle = L.str(
+                            context,
+                            "Save crash log to Download/LumaGA when the app crashes. Turn off to stop writing logs.",
+                        ),
+                        checked = crashLogEnabled,
+                        onChange = { prefs.crashLogEnabled.value = it },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Enable Clock In"),
+                        checked = clockInEnabled,
+                        onChange = { prefs.clockInEnabled.value = it },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = L.str(context, "Auto Clock In on Launch"),
+                        checked = autoClockInOnLaunch,
+                        onChange = { prefs.autoClockInOnLaunch.value = it },
+                    )
+                }
+            }
+            // endregion
+
+            // region Backend（默认折叠）
             item(key = "backend") {
-                Section(header = L.str(context, "Backend")) {
+                Section(
+                    header = L.str(context, "Backend"),
+                    initiallyExpanded = false,
+                ) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         AppTextField(
                             value = baseURLText,
@@ -433,12 +512,14 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                             enabled = baseURLText.trim() != requestOption.baseUrlV2,
                         ) { Text(L.str(context, "Apply")) }
                     }
+                    Divider()
                     PickerRow(
                         title = L.str(context, "Device Identity"),
                         valueLabel = deviceLabel(context, device),
                         onClick = { picker = PickerKind.DEVICE },
                     )
                     if (device == Device.CUSTOM) {
+                        Divider()
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             AppTextField(
                                 value = customUAText,
@@ -457,32 +538,18 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
             }
             // endregion
 
-            // region Laboratory
-            item(key = "laboratory") {
-                Section(header = L.str(context, "Laboratory")) {
-                    SwitchRow(
-                        title = L.str(context, "Enable Clock In"),
-                        checked = clockInEnabled,
-                        onChange = { prefs.clockInEnabled.value = it },
-                    )
-                    SwitchRow(
-                        title = L.str(context, "Auto Clock In on Launch"),
-                        checked = autoClockInOnLaunch,
-                        onChange = { prefs.autoClockInOnLaunch.value = it },
-                    )
-                }
-            }
-            // endregion
-
-            // region About
+            // region About（默认展开）
             item(key = "about") {
                 Section(
-                    header = "LumaGA ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    header = L.str(context, "About"),
+                    summary = "LumaGA ${BuildConfig.VERSION_NAME}",
+                    initiallyExpanded = true,
                 ) {
                     NavigationRow(
                         title = L.str(context, "About"),
                         onClick = { pushScreen(Route.About) },
                     )
+                    Divider()
                     CheckForUpdatesRow { navigator?.push(Route.Update) }
                 }
             }
@@ -584,31 +651,65 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
 
 // region row components
 
+/**
+ * 可折叠的设置分组：标题行右侧显示当前值摘要（如果给了）和旋转箭头，点击即可
+ * 展开/收起。默认只展开高频分组，长尾项收起来，页面不至于一屏滚不完。
+ * 折叠状态用 rememberSaveable 记住（LazyColumn 的 item 状态在滚出屏幕后会保留）。
+ */
 @Composable
 private fun Section(
-    header: String? = null,
+    header: String,
+    summary: String? = null,
     footer: String? = null,
+    initiallyExpanded: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     Column(Modifier.fillMaxWidth()) {
-        if (header != null) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { expanded = !expanded }
+                .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 header,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                // Left edge aligned with the grouped card below (the list's
-                // 16dp content padding applies to both).
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+                modifier = Modifier.weight(1f),
+            )
+            if (!summary.isNullOrEmpty()) {
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+            Icon(
+                Icons.Filled.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(start = 2.dp)
+                    .size(18.dp)
+                    .rotate(if (expanded) 180f else 0f),
             )
         }
-        GroupedList { Column { content() } }
-        if (footer != null) {
-            Text(
-                footer,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp, end = 16.dp),
-            )
+        if (expanded) {
+            GroupedList { Column { content() } }
+            if (footer != null) {
+                Text(
+                    footer,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 16.dp),
+                )
+            }
         }
     }
 }
@@ -616,11 +717,13 @@ private fun Section(
 @Composable
 private fun SwitchRow(
     title: String,
+    subtitle: String? = null,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
     GroupedRow(
         title = title,
+        subtitle = subtitle,
         trailing = { Switch(checked = checked, onCheckedChange = onChange) },
     )
 }
@@ -713,10 +816,7 @@ private fun <T> PickerDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    RadioButton(
-                        selected = option.value == selected,
-                        onClick = null,
-                    )
+                    RadioButton(selected = option.value == selected)
                     if (option.dot != null) {
                         Box(Modifier.size(16.dp).background(option.dot, CircleShape))
                     }

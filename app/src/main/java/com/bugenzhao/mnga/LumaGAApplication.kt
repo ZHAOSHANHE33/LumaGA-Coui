@@ -24,6 +24,7 @@ import com.bugenzhao.mnga.storage.PreferencesStorage
 import com.bugenzhao.mnga.storage.SearchHistoryStorage
 import com.bugenzhao.mnga.logicInitialConfigure
 import com.bugenzhao.mnga.model.appScope
+import com.bugenzhao.mnga.util.CrashLogger
 import kotlinx.coroutines.launch
 
 /** Application-scoped singletons, mirroring the SwiftUI environment objects. */
@@ -67,6 +68,11 @@ class LumaGAApplication : Application() {
         if (BuildConfig.BUGLY_ENABLED) {
             CrashReport.initCrashReport(applicationContext, BuildConfig.BUGLY_APP_ID, BuildConfig.DEBUG)
         }
+
+        // 本地崩溃日志：崩溃时把堆栈写到 Download/LumaGA/crash-*.txt。
+        // 必须放在 Bugly 初始化之后——链到的上一个 handler 才是 Bugly 的，
+        // 写盘完成后原样转交，上报照常。是否写盘由设置里的「保存崩溃日志」开关决定。
+        CrashLogger.install(this)
 
         // Global Coil image loader with GIF support (coil-gif). Without the
         // decoder, animated GIFs fail to render in posts and the viewer.

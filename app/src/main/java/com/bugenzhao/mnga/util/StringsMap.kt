@@ -431,6 +431,9 @@ object StringsMap {
         "Close" to "close",
         "OK" to "ok",
         "Source Code" to "source_code",
-        "An NGA forum client, ported from MNGA." to "an_nga_forum_client"
-    )
+        "An NGA forum client, ported from MNGA." to "an_nga_forum_client",
+        "Save Crash Log" to "save_crash_log",
+        "Save crash log to Download/LumaGA when the app crashes. Turn off to stop writing logs." to "save_crash_log_summary",
+        "Switch Account" to "switch_account",
+)
 }
