@@ -691,8 +691,12 @@ fun TopicDetailsScreen(
                 },
             )
         },
-        bottomBar = {
+        // 悬浮操作栏走 FAB 槽位而不是 bottomBar：bottomBar 会占布局高度，把正文
+        // 整块顶上去（contentPadding 要扣掉它的高度）；FAB 槽位才是浮在内容之上
+        // 的 overlay，不占位。
+        floatingActionButton = {
             TopicActionToolbar(
+                modifier = Modifier.align(Alignment.BottomCenter),
                 onReply = replyAction,
                 onRefresh = { dataSource.refresh(animated = true) },
                 isFavorite = favoredOverride ?: topic.isFavored,
@@ -953,7 +957,8 @@ fun TopicDetailsScreen(
                         // 跟手平移发生在 graphicsLayer：绘制/命中随平移变化，
                         // 手势判定仍用原始坐标。
                         .graphicsLayer { translationX = contentOffset },
-                    contentPadding = PaddingValues(vertical = 8.dp),
+                    // 底部留出悬浮操作栏的高度（76dp）+ 8dp 余量，最后一条不会被压住。
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 84.dp),
                 ) {
                     // 自动加载上一页时，顶部居中显示加载提示。
                     // 独立为无外部捕获的 Composable，避免 Kotlin/Compose 多层嵌套
@@ -1979,6 +1984,7 @@ private enum class TopicToolbarAction { Reply, Refresh, Favorite }
  */
 @Composable
 private fun TopicActionToolbar(
+    modifier: Modifier = Modifier,
     onReply: (() -> Unit)?,
     onRefresh: () -> Unit,
     isFavorite: Boolean,
@@ -2030,7 +2036,7 @@ private fun TopicActionToolbar(
             }
         },
         renderer = renderer,
-        modifier = Modifier.imePadding(),
+        modifier = modifier.imePadding(),
     )
 }
 
