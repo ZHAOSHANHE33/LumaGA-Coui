@@ -433,4 +433,8 @@
     <string name="save_crash_log">保存崩溃日志</string>
     <string name="save_crash_log_summary">闪退时在 Download/LumaGA 生成崩溃日志，关闭后不再生成。</string>
     <string name="switch_account">切换账号</string>
+    <string name="search_settings">搜索设置项</string>
+    <string name="no_matching_settings">没有匹配的设置项</string>
+    <string name="try_another_keyword">换个关键词试试</string>
+    <string name="quick_access">常用功能</string>
 </resources>

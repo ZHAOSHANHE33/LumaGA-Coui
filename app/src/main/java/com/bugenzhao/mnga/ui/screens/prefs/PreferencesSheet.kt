@@ -4,6 +4,13 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -13,12 +20,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.Apps
@@ -52,6 +62,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Swipe
@@ -89,9 +100,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bugenzhao.mnga.App
@@ -115,6 +128,22 @@ import com.bugenzhao.mnga.util.L
 import kotlinx.coroutines.launch
 import com.bugenzhao.mnga.ui.coui.AppDialog
 import com.itos.coui.dialog.CouiDialogAction
+
+/**
+ * 设置页搜索索引：每组可被关键词命中的文本（行标题 + 分组名，中英双语）。
+ * 搜索时只显示关键词命中的分组，并强制展开；清空后恢复原来的折叠状态。
+ */
+private object SettingsSearchKeys {
+    const val APPEARANCE = "外观 颜色方案 主题色 跟随壁纸取色 字号 锁定屏幕旋转 始终将图片分享为文件 下载位置 appearance color scheme theme color wallpaper font size lock rotation share image file download location"
+    const val GENERAL = "通用 始终使用内置 WebView 屏蔽内容 同步收藏 使用 NGA 经典图标 general webview block contents sync favorites classic icon"
+    const val TOPIC_LIST = "主题列表 默认排序 屏蔽主题样式 显示版块快捷方式 多彩主题 紧凑主题列表 刷新按钮 滑动收藏 topic list default order blocked topics style forum shortcuts multicolor compact refresh swipe favorite"
+    const val TOPIC_DETAILS = "主题详情 Web API 续读进度 被封禁时自动用浏览器打开 快速跳页 topic details resume reading progress auto open in browser when banned quick page jump web api"
+    const val POST_ROW = "帖子楼层 日期显示 显示签名 显示楼主标识 显示注册日期 深色模式压暗图片 post row date display show signature author indicator user register date dim images dark mode"
+    const val LABORATORY = "实验室 保存崩溃日志 启用签到 启动自动签到 laboratory save crash log enable clock in auto clock in launch"
+    const val BACKEND = "后端 后端地址 设备标识 自定义 User-Agent backend base url device identity custom user agent"
+    const val ABOUT = "关于 检查更新 about check for updates"
+    val ALL = listOf(APPEARANCE, GENERAL, TOPIC_LIST, TOPIC_DETAILS, POST_ROW, LABORATORY, BACKEND, ABOUT)
+}
 
 /** Which picker dialog is currently presented. */
 private enum class PickerKind {
@@ -221,6 +250,7 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
 
 
     var picker by remember { mutableStateOf<PickerKind?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var baseURLText by remember(requestOption.baseUrlV2) {
         mutableStateOf(requestOption.baseUrlV2)
     }
@@ -249,7 +279,13 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
     AppScaffold(
         topBar = {
             AppTopAppBar(
-                title = { Text(L.str(context, "Settings")) },
+                title = {
+                    Text(
+                        L.str(context, "Settings"),
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = { dismiss() }) {
                         Icon(
@@ -261,17 +297,32 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
             )
         },
     ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            state = listState,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        ) {
+        val query = searchQuery.trim()
+        val searching = query.isNotEmpty()
+        val anyMatch = !searching || SettingsSearchKeys.ALL.any {
+            it.contains(query, ignoreCase = true)
+        }
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            SettingsSearchBar(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+            )
+            LazyColumn(
+                Modifier.fillMaxSize().weight(1f),
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            ) {
             // region Appearance（默认展开）
             item(key = "appearance") {
                 Section(
                     header = L.str(context, "Appearance"),
                     icon = Icons.Outlined.Palette,
+                    keywords = SettingsSearchKeys.APPEARANCE,
+                    searchQuery = query,
                     initiallyExpanded = true,
                 ) {
                     PickerRow(
@@ -280,21 +331,21 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                         valueLabel = colorSchemeLabel(context, colorScheme),
                         onClick = { picker = PickerKind.COLOR_SCHEME },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     PickerRow(
                         icon = Icons.Outlined.ColorLens,
                         title = L.str(context, "Theme Color"),
                         valueLabel = L.str(context, themeColor.label),
                         onClick = { picker = PickerKind.THEME_COLOR },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.Wallpaper,
                         title = "跟随壁纸取色",
                         checked = dynamicColor,
                         onChange = { prefs.dynamicColorEnabled.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     PickerRow(
                         icon = Icons.Outlined.FormatSize,
                         title = L.str(context, "Font Size"),
@@ -305,21 +356,21 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                         ),
                         onClick = { pushScreen(Route.FontSizeSettings) },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.Lock,
                         title = L.str(context, "Lock Screen Rotation"),
                         checked = alwaysPortrait,
                         onChange = { prefs.alwaysPortraitOnPhone.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.Image,
                         title = L.str(context, "Always Share Image as File"),
                         checked = alwaysShareImageAsFile,
                         onChange = { prefs.alwaysShareImageAsFile.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     DownloadLocationRow(
                         icon = Icons.Outlined.Folder,
                         title = L.str(context, "Download Location"),
@@ -344,6 +395,8 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                 Section(
                     header = L.str(context, "General"),
                     icon = Icons.Outlined.Tune,
+                    keywords = SettingsSearchKeys.GENERAL,
+                    searchQuery = query,
                     initiallyExpanded = true,
                 ) {
                     SwitchRow(
@@ -352,13 +405,13 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                         checked = useInAppSafari,
                         onChange = { prefs.useInAppSafari.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     NavigationRow(
                         icon = Icons.Outlined.Block,
                         title = L.str(context, "Block Contents"),
                         onClick = { pushScreen(Route.BlockWords) },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.Sync,
                         title = L.str(context, "Sync Favorites"),
@@ -368,7 +421,7 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                             scope.launch { App.favoriteForums.sync() }
                         },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.Style,
                         title = L.str(context, "Use NGA Classic Icon"),
@@ -387,6 +440,8 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                 Section(
                     header = L.str(context, "Topic List"),
                     icon = Icons.Outlined.FormatListBulleted,
+                    keywords = SettingsSearchKeys.TOPIC_LIST,
+                    searchQuery = query,
                     summary = orderLabel(context, defaultOrder),
                     initiallyExpanded = false,
                 ) {
@@ -396,7 +451,7 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                         valueLabel = orderLabel(context, defaultOrder),
                         onClick = { picker = PickerKind.ORDER },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     PickerRow(
                         icon = Icons.Outlined.VisibilityOff,
                         title = L.str(context, "Blocked Topics Style"),
@@ -407,35 +462,35 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                         },
                         onClick = { picker = PickerKind.HIDE_BLOCKED },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.Apps,
                         title = L.str(context, "Show Forum Shortcuts"),
                         checked = showForumShortcut,
                         onChange = { prefs.topicListShowForumShortcut.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.ColorLens,
                         title = L.str(context, "Multicolor Subject"),
                         checked = subjectMulticolor,
                         onChange = { prefs.topicListSubjectMulticolor.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.ViewList,
                         title = L.str(context, "Compact Topic List"),
                         checked = compactTopicList,
                         onChange = { prefs.topicListRowStyle.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Filled.Refresh,
                         title = L.str(context, "Refresh Button"),
                         checked = showRefreshButton,
                         onChange = { prefs.topicListShowRefreshButton.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.Swipe,
                         title = L.str(context, "Swipe to Favorite"),
@@ -451,6 +506,8 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                 Section(
                     header = L.str(context, "Topic Details"),
                     icon = Icons.Outlined.Description,
+                    keywords = SettingsSearchKeys.TOPIC_DETAILS,
+                    searchQuery = query,
                     summary = webApiStrategyLabel(context, webApiStrategy),
                     footer = L.str(context, "Web API Explained"),
                     initiallyExpanded = false,
@@ -461,21 +518,21 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                         valueLabel = webApiStrategyLabel(context, webApiStrategy),
                         onClick = { picker = PickerKind.WEB_API },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     PickerRow(
                         icon = Icons.Outlined.History,
                         title = L.str(context, "Resume Reading Progress"),
                         valueLabel = resumeFromLabel(context, resumeFrom),
                         onClick = { picker = PickerKind.RESUME },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.OpenInBrowser,
                         title = L.str(context, "Auto Open in Browser when Banned"),
                         checked = autoOpenInBrowserWhenBanned,
                         onChange = { prefs.autoOpenInBrowserWhenBanned.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Filled.SwapVert,
                         title = L.str(context, "Quick Page Jump"),
@@ -491,6 +548,8 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                 Section(
                     header = L.str(context, "Post Row"),
                     icon = Icons.Outlined.ChatBubbleOutline,
+                    keywords = SettingsSearchKeys.POST_ROW,
+                    searchQuery = query,
                     summary = dateTimeStrategyLabel(context, dateTimeStrategy),
                     initiallyExpanded = false,
                 ) {
@@ -500,28 +559,28 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                         valueLabel = dateTimeStrategyLabel(context, dateTimeStrategy),
                         onClick = { picker = PickerKind.DATE_TIME },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.Edit,
                         title = L.str(context, "Show Signature"),
                         checked = showSignature,
                         onChange = { prefs.showSignature.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.Person,
                         title = L.str(context, "Show Author Indicator"),
                         checked = showAuthorIndicator,
                         onChange = { prefs.postRowShowAuthorIndicator.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.CalendarMonth,
                         title = L.str(context, "Show User Register Date"),
                         checked = showUserRegDate,
                         onChange = { prefs.postRowShowUserRegDate.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.DarkMode,
                         title = L.str(context, "Dim Images in Dark Mode"),
@@ -537,6 +596,8 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                 Section(
                     header = L.str(context, "Laboratory"),
                     icon = Icons.Filled.Science,
+                    keywords = SettingsSearchKeys.LABORATORY,
+                    searchQuery = query,
                     initiallyExpanded = false,
                 ) {
                     SwitchRow(
@@ -549,14 +610,14 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                         checked = crashLogEnabled,
                         onChange = { prefs.crashLogEnabled.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Filled.CheckCircle,
                         title = L.str(context, "Enable Clock In"),
                         checked = clockInEnabled,
                         onChange = { prefs.clockInEnabled.value = it },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     SwitchRow(
                         icon = Icons.Outlined.Event,
                         title = L.str(context, "Auto Clock In on Launch"),
@@ -572,6 +633,8 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                 Section(
                     header = L.str(context, "Backend"),
                     icon = Icons.Outlined.Dns,
+                    keywords = SettingsSearchKeys.BACKEND,
+                    searchQuery = query,
                     initiallyExpanded = false,
                 ) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -587,7 +650,7 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                             enabled = baseURLText.trim() != requestOption.baseUrlV2,
                         ) { Text(L.str(context, "Apply")) }
                     }
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     PickerRow(
                         icon = Icons.Outlined.PhoneAndroid,
                         title = L.str(context, "Device Identity"),
@@ -595,7 +658,7 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                         onClick = { picker = PickerKind.DEVICE },
                     )
                     if (device == Device.CUSTOM) {
-                        Divider()
+                        Divider(startIndent = 60.dp, endIndent = 16.dp)
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             AppTextField(
                                 value = customUAText,
@@ -619,7 +682,8 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                 Section(
                     header = L.str(context, "About"),
                     icon = Icons.Outlined.Info,
-                    summary = "LumaGA ${BuildConfig.VERSION_NAME}",
+                    keywords = SettingsSearchKeys.ABOUT,
+                    searchQuery = query,
                     initiallyExpanded = true,
                 ) {
                     NavigationRow(
@@ -627,13 +691,28 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                         title = L.str(context, "About"),
                         onClick = { pushScreen(Route.About) },
                     )
-                    Divider()
+                    Divider(startIndent = 60.dp, endIndent = 16.dp)
                     CheckForUpdatesRow { navigator?.push(Route.Update) }
                 }
             }
             // endregion
-        }
 
+            if (searching && !anyMatch) {
+                item(key = "search-empty") { SearchEmptyState() }
+            }
+            if (!searching) {
+                item(key = "version-footer") {
+                    Text(
+                        "LumaGA ${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                        color = CouiPageDefaults.themeColors().summary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+                    )
+                }
+            }
+            }
+        }
     }
     // region picker dialogs
     val currentPicker = picker
@@ -741,65 +820,99 @@ private fun Section(
     summary: String? = null,
     footer: String? = null,
     initiallyExpanded: Boolean = true,
+    keywords: String = "",
+    searchQuery: String = "",
     content: @Composable () -> Unit,
 ) {
+    val q = searchQuery.trim()
+    val visible = q.isEmpty() ||
+        keywords.contains(q, ignoreCase = true) ||
+        header.contains(q, ignoreCase = true)
+    if (visible) {
+    val searching = q.isNotEmpty()
     var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
-    val accent = CouiPageDefaults.themeColors().accent
+    val open = searching || expanded
+    val colors = CouiPageDefaults.themeColors()
+    val arrow by animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        animationSpec = tween(durationMillis = 240),
+        label = "sectionArrow",
+    )
     Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { expanded = !expanded }
-                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon != null) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(6.dp))
+        GroupedList {
+            Column {
+                // 组头就是卡片第一行：52dp 高，整行可点，带图标、标题、摘要与旋转箭头。
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clickable(enabled = !searching) { expanded = !expanded }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (icon != null) {
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Text(
+                        header,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!summary.isNullOrEmpty()) {
+                        Text(
+                            summary,
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+                            color = colors.summary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                    Icon(
+                        Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                        tint = colors.summary,
+                        modifier = Modifier
+                            .padding(start = 4.dp)
+                            .size(16.dp)
+                            .rotate(arrow),
+                    )
+                }
+                AnimatedVisibility(
+                    visible = open,
+                    enter = expandVertically(animationSpec = tween(240)) +
+                        fadeIn(animationSpec = tween(240)),
+                    exit = shrinkVertically(animationSpec = tween(240)) +
+                        fadeOut(animationSpec = tween(240)),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Divider(startIndent = 16.dp, endIndent = 16.dp)
+                        content()
+                    }
+                }
             }
+        }
+        if (open && footer != null) {
             Text(
-                header,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            if (!summary.isNullOrEmpty()) {
-                Text(
-                    summary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
-            Icon(
-                Icons.Filled.ExpandMore,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(start = 2.dp)
-                    .size(18.dp)
-                    .rotate(if (expanded) 180f else 0f),
+                footer,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.summary,
+                modifier = Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp),
             )
         }
-        if (expanded) {
-            GroupedList { Column { content() } }
-            if (footer != null) {
-                Text(
-                    footer,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp),
-                )
-            }
-        }
+    }
     }
 }
 
@@ -819,7 +932,7 @@ private fun SwitchRow(
     )
 }
 
-/** A row whose current value sits in the subtitle; tapping opens a picker. */
+/** A row whose current value sits on the right, next to a chevron; tapping opens a picker. */
 @Composable
 private fun PickerRow(
     title: String,
@@ -827,12 +940,26 @@ private fun PickerRow(
     icon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
+    val colors = CouiPageDefaults.themeColors()
     GroupedRow(
         onClick = onClick,
         title = title,
-        subtitle = valueLabel,
         icon = icon,
-        trailing = { RowChevron() },
+        trailing = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    valueLabel,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = colors.summary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                RowChevron()
+            }
+        },
     )
 }
 
@@ -846,13 +973,21 @@ private fun DownloadLocationRow(
     onUseDefault: () -> Unit,
 ) {
     val context = LocalContext.current
+    val colors = CouiPageDefaults.themeColors()
     GroupedRow(
         onClick = onChoose,
         title = title,
-        subtitle = valueLabel,
         icon = icon,
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    valueLabel,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = colors.summary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
                 if (isCustom) {
                     TextButton(onClick = onUseDefault) {
                         Text(L.str(context, "Default"))
@@ -876,6 +1011,92 @@ private fun NavigationRow(
         icon = icon,
         trailing = { RowChevron() },
     )
+}
+
+@Composable
+private fun SettingsSearchBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val colors = CouiPageDefaults.themeColors()
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.card)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Outlined.Search,
+            contentDescription = null,
+            tint = colors.summary,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text(
+                    L.str(context, "Search Settings"),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                    color = colors.summary,
+                    maxLines = 1,
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 15.sp,
+                    color = colors.title,
+                ),
+                cursorBrush = SolidColor(colors.accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) {
+            IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = L.str(context, "Clear"),
+                    tint = colors.summary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchEmptyState() {
+    val context = LocalContext.current
+    val colors = CouiPageDefaults.themeColors()
+    Column(
+        Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            Icons.Outlined.Search,
+            contentDescription = null,
+            tint = colors.summary,
+            modifier = Modifier.size(32.dp),
+        )
+        Text(
+            L.str(context, "No matching settings"),
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+            color = colors.title,
+        )
+        Text(
+            L.str(context, "Try another keyword"),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+            color = colors.summary,
+        )
+    }
 }
 
 @Composable

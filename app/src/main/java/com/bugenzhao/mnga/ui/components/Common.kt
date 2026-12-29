@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bugenzhao.mnga.LogicException
@@ -121,16 +122,26 @@ fun GroupedRow(
     // 引用可空参数会触发智能转换限制。
     val subtitleText = subtitle
     Item(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         onClick = onClick,
-        // 图标与个人中心同款：COUI Item 的 icon 槽，主题强调色、22dp。
+        iconSize = 28.dp,
+        // 图标底块：28dp 圆角方块 + 强调色 14% 底 + 16dp 线性图标，设置页与个人中心统一。
         icon = if (icon != null) {
             {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(22.dp),
-                )
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         } else {
             null
@@ -138,12 +149,23 @@ fun GroupedRow(
         title = {
             Text(
                 title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
                 color = colors.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         },
         summary = if (subtitleText != null) {
-            { Text(subtitleText, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = colors.summary) }
+            {
+                Text(
+                    subtitleText,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    color = colors.summary,
+                )
+            }
         } else {
             null
         },
@@ -154,11 +176,12 @@ fun GroupedRow(
 /** The disclosure chevron of a [GroupedRow] that opens something. */
 @Composable
 fun RowChevron() {
+    val colors = CouiPageDefaults.themeColors()
     Icon(
         Icons.Filled.ChevronRight,
         contentDescription = null,
-        tint = MaterialTheme.colorScheme.outline,
-        modifier = Modifier.size(18.dp),
+        tint = colors.summary,
+        modifier = Modifier.size(16.dp),
     )
 }
 

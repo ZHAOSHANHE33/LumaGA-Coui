@@ -435,5 +435,9 @@ object StringsMap {
         "Save Crash Log" to "save_crash_log",
         "Save crash log to Download/LumaGA when the app crashes. Turn off to stop writing logs." to "save_crash_log_summary",
         "Switch Account" to "switch_account",
+        "Search Settings" to "search_settings",
+        "No matching settings" to "no_matching_settings",
+        "Try another keyword" to "try_another_keyword",
+        "Quick Access" to "quick_access",
 )
 }

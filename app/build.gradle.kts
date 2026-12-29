@@ -31,9 +31,9 @@ android {
         applicationId = "com.bugenzhao.mnga"
         minSdk = 36
         targetSdk = 37
-        versionCode = 10132
+        versionCode = 10133
         // 带后缀便于一眼区分是自编的 COUI 版本，而不是商店/官方原版
-        versionName = "1.1.32-coui"
+        versionName = "1.1.33-coui"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

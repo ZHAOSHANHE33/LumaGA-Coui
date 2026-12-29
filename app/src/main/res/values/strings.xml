@@ -435,4 +435,8 @@
     <string name="save_crash_log">Save Crash Log</string>
     <string name="save_crash_log_summary">Save crash log to Download/LumaGA when the app crashes. Turn off to stop writing logs.</string>
     <string name="switch_account">Switch Account</string>
+    <string name="search_settings">Search Settings</string>
+    <string name="no_matching_settings">No matching settings</string>
+    <string name="try_another_keyword">Try another keyword</string>
+    <string name="quick_access">Quick Access</string>
 </resources>
