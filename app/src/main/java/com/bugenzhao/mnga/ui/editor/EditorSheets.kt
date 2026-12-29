@@ -56,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.bugenzhao.mnga.ui.coui.AppMenu
 import com.bugenzhao.mnga.ui.coui.CouiMenuEntry
+import com.bugenzhao.mnga.ui.coui.ColorSwatchIcon
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect

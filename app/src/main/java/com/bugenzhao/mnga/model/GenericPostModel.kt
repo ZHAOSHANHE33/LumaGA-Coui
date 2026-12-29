@@ -179,7 +179,7 @@ class ContentEditorModel(val state: TextFieldState) {
     val text: String get() = state.text.toString()
 
     /** 当前选区。 */
-    val selection: TextRange get() = state.selection
+    val selection: androidx.compose.ui.text.TextRange get() = state.selection
 
     fun showSticker() {
         showing.value = Panel.STICKER
@@ -195,7 +195,10 @@ class ContentEditorModel(val state: TextFieldState) {
             val start = selection.min.coerceIn(0, length)
             val end = selection.max.coerceIn(0, length)
             replace(start, end, string)
-            selection = TextRange(start + string.length)
+            selection = androidx.compose.ui.text.TextRange(
+                start + string.length,
+                start + string.length,
+            )
         }
     }
 
@@ -206,7 +209,10 @@ class ContentEditorModel(val state: TextFieldState) {
             val end = selection.max.coerceIn(0, length)
             val inner = asCharSequence().toString().substring(start, end)
             replace(start, end, open + inner + close)
-            selection = TextRange(start + open.length, start + open.length + inner.length)
+            selection = androidx.compose.ui.text.TextRange(
+                start + open.length,
+                start + open.length + inner.length,
+            )
         }
     }
 
@@ -237,4 +243,3 @@ class ContentEditorModel(val state: TextFieldState) {
     fun insertSticker(name: String) = insert(com.bugenzhao.mnga.util.Stickers.code(name))
 }
 
-private typealias TextRange = androidx.compose.ui.text.TextRange
