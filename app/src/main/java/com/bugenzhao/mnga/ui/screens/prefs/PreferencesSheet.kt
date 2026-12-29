@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,6 +25,41 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.ColorLens
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.Swipe
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ViewList
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Warning
@@ -32,6 +69,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.bugenzhao.mnga.ui.coui.AppTextField
 import com.bugenzhao.mnga.ui.coui.AppScaffold
+import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Divider
 import com.itos.coui.radiobutton.RadioButton
 import com.itos.coui.switch.Switch
@@ -226,34 +264,39 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
             state = listState,
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         ) {
             // region Appearance（默认展开）
             item(key = "appearance") {
                 Section(
                     header = L.str(context, "Appearance"),
+                    icon = Icons.Outlined.Palette,
                     initiallyExpanded = true,
                 ) {
                     PickerRow(
+                        icon = Icons.Outlined.Palette,
                         title = L.str(context, "Color Scheme"),
                         valueLabel = colorSchemeLabel(context, colorScheme),
                         onClick = { picker = PickerKind.COLOR_SCHEME },
                     )
                     Divider()
                     PickerRow(
+                        icon = Icons.Outlined.ColorLens,
                         title = L.str(context, "Theme Color"),
                         valueLabel = L.str(context, themeColor.label),
                         onClick = { picker = PickerKind.THEME_COLOR },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.Wallpaper,
                         title = "跟随壁纸取色",
                         checked = dynamicColor,
                         onChange = { prefs.dynamicColorEnabled.value = it },
                     )
                     Divider()
                     PickerRow(
+                        icon = Icons.Outlined.FormatSize,
                         title = L.str(context, "Font Size"),
                         valueLabel = fontSizeSummaryLabel(
                             context,
@@ -264,18 +307,21 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.Lock,
                         title = L.str(context, "Lock Screen Rotation"),
                         checked = alwaysPortrait,
                         onChange = { prefs.alwaysPortraitOnPhone.value = it },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.Image,
                         title = L.str(context, "Always Share Image as File"),
                         checked = alwaysShareImageAsFile,
                         onChange = { prefs.alwaysShareImageAsFile.value = it },
                     )
                     Divider()
                     DownloadLocationRow(
+                        icon = Icons.Outlined.Folder,
                         title = L.str(context, "Download Location"),
                         valueLabel = DownloadDestination.label(downloadDirectoryUri),
                         isCustom = downloadDirectoryUri.isNotBlank(),
@@ -297,20 +343,24 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
             item(key = "general") {
                 Section(
                     header = L.str(context, "General"),
+                    icon = Icons.Outlined.Tune,
                     initiallyExpanded = true,
                 ) {
                     SwitchRow(
+                        icon = Icons.Outlined.Language,
                         title = L.str(context, "Always Use In-App WebView"),
                         checked = useInAppSafari,
                         onChange = { prefs.useInAppSafari.value = it },
                     )
                     Divider()
                     NavigationRow(
+                        icon = Icons.Outlined.Block,
                         title = L.str(context, "Block Contents"),
                         onClick = { pushScreen(Route.BlockWords) },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.Sync,
                         title = L.str(context, "Sync Favorites"),
                         checked = useRemote,
                         onChange = { next ->
@@ -320,6 +370,7 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.Style,
                         title = L.str(context, "Use NGA Classic Icon"),
                         checked = useClassicIcon,
                         onChange = { next ->
@@ -335,16 +386,19 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
             item(key = "topic-list") {
                 Section(
                     header = L.str(context, "Topic List"),
+                    icon = Icons.Outlined.FormatListBulleted,
                     summary = orderLabel(context, defaultOrder),
                     initiallyExpanded = false,
                 ) {
                     PickerRow(
+                        icon = Icons.Outlined.Sort,
                         title = L.str(context, "Default Order"),
                         valueLabel = orderLabel(context, defaultOrder),
                         onClick = { picker = PickerKind.ORDER },
                     )
                     Divider()
                     PickerRow(
+                        icon = Icons.Outlined.VisibilityOff,
                         title = L.str(context, "Blocked Topics Style"),
                         valueLabel = if (hideBlocked) {
                             L.str(context, "Hide Topic")
@@ -355,30 +409,35 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.Apps,
                         title = L.str(context, "Show Forum Shortcuts"),
                         checked = showForumShortcut,
                         onChange = { prefs.topicListShowForumShortcut.value = it },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.ColorLens,
                         title = L.str(context, "Multicolor Subject"),
                         checked = subjectMulticolor,
                         onChange = { prefs.topicListSubjectMulticolor.value = it },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.ViewList,
                         title = L.str(context, "Compact Topic List"),
                         checked = compactTopicList,
                         onChange = { prefs.topicListRowStyle.value = it },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Filled.Refresh,
                         title = L.str(context, "Refresh Button"),
                         checked = showRefreshButton,
                         onChange = { prefs.topicListShowRefreshButton.value = it },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.Swipe,
                         title = L.str(context, "Swipe to Favorite"),
                         checked = swipeToFavor,
                         onChange = { prefs.topicListSwipeToFavor.value = it },
@@ -391,29 +450,34 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
             item(key = "topic-details") {
                 Section(
                     header = L.str(context, "Topic Details"),
+                    icon = Icons.Outlined.Description,
                     summary = webApiStrategyLabel(context, webApiStrategy),
                     footer = L.str(context, "Web API Explained"),
                     initiallyExpanded = false,
                 ) {
                     PickerRow(
+                        icon = webApiStrategyIcon(webApiStrategy),
                         title = L.str(context, "Web API"),
                         valueLabel = webApiStrategyLabel(context, webApiStrategy),
                         onClick = { picker = PickerKind.WEB_API },
                     )
                     Divider()
                     PickerRow(
+                        icon = Icons.Outlined.History,
                         title = L.str(context, "Resume Reading Progress"),
                         valueLabel = resumeFromLabel(context, resumeFrom),
                         onClick = { picker = PickerKind.RESUME },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.OpenInBrowser,
                         title = L.str(context, "Auto Open in Browser when Banned"),
                         checked = autoOpenInBrowserWhenBanned,
                         onChange = { prefs.autoOpenInBrowserWhenBanned.value = it },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Filled.SwapVert,
                         title = L.str(context, "Quick Page Jump"),
                         checked = showQuickPageJump,
                         onChange = { prefs.topicDetailsShowQuickPageJump.value = it },
@@ -426,34 +490,40 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
             item(key = "post-row") {
                 Section(
                     header = L.str(context, "Post Row"),
+                    icon = Icons.Outlined.ChatBubbleOutline,
                     summary = dateTimeStrategyLabel(context, dateTimeStrategy),
                     initiallyExpanded = false,
                 ) {
                     PickerRow(
+                        icon = Icons.Outlined.Schedule,
                         title = L.str(context, "Date Display"),
                         valueLabel = dateTimeStrategyLabel(context, dateTimeStrategy),
                         onClick = { picker = PickerKind.DATE_TIME },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.Edit,
                         title = L.str(context, "Show Signature"),
                         checked = showSignature,
                         onChange = { prefs.showSignature.value = it },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.Person,
                         title = L.str(context, "Show Author Indicator"),
                         checked = showAuthorIndicator,
                         onChange = { prefs.postRowShowAuthorIndicator.value = it },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.CalendarMonth,
                         title = L.str(context, "Show User Register Date"),
                         checked = showUserRegDate,
                         onChange = { prefs.postRowShowUserRegDate.value = it },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.DarkMode,
                         title = L.str(context, "Dim Images in Dark Mode"),
                         checked = dimImages,
                         onChange = { prefs.postRowDimImagesInDarkMode.value = it },
@@ -466,9 +536,11 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
             item(key = "laboratory") {
                 Section(
                     header = L.str(context, "Laboratory"),
+                    icon = Icons.Filled.Science,
                     initiallyExpanded = false,
                 ) {
                     SwitchRow(
+                        icon = Icons.Outlined.BugReport,
                         title = L.str(context, "Save Crash Log"),
                         subtitle = L.str(
                             context,
@@ -479,12 +551,14 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Filled.CheckCircle,
                         title = L.str(context, "Enable Clock In"),
                         checked = clockInEnabled,
                         onChange = { prefs.clockInEnabled.value = it },
                     )
                     Divider()
                     SwitchRow(
+                        icon = Icons.Outlined.Event,
                         title = L.str(context, "Auto Clock In on Launch"),
                         checked = autoClockInOnLaunch,
                         onChange = { prefs.autoClockInOnLaunch.value = it },
@@ -497,6 +571,7 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
             item(key = "backend") {
                 Section(
                     header = L.str(context, "Backend"),
+                    icon = Icons.Outlined.Dns,
                     initiallyExpanded = false,
                 ) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -514,6 +589,7 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                     }
                     Divider()
                     PickerRow(
+                        icon = Icons.Outlined.PhoneAndroid,
                         title = L.str(context, "Device Identity"),
                         valueLabel = deviceLabel(context, device),
                         onClick = { picker = PickerKind.DEVICE },
@@ -542,10 +618,12 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
             item(key = "about") {
                 Section(
                     header = L.str(context, "About"),
+                    icon = Icons.Outlined.Info,
                     summary = "LumaGA ${BuildConfig.VERSION_NAME}",
                     initiallyExpanded = true,
                 ) {
                     NavigationRow(
+                        icon = Icons.Outlined.Info,
                         title = L.str(context, "About"),
                         onClick = { pushScreen(Route.About) },
                     )
@@ -659,21 +737,32 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
 @Composable
 private fun Section(
     header: String,
+    icon: ImageVector? = null,
     summary: String? = null,
     footer: String? = null,
     initiallyExpanded: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
+    val accent = CouiPageDefaults.themeColors().accent
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .clickable { expanded = !expanded }
-                .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 6.dp),
+                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (icon != null) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+            }
             Text(
                 header,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -707,7 +796,7 @@ private fun Section(
                     footer,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 16.dp),
+                    modifier = Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp),
                 )
             }
         }
@@ -718,12 +807,14 @@ private fun Section(
 private fun SwitchRow(
     title: String,
     subtitle: String? = null,
+    icon: ImageVector? = null,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
     GroupedRow(
         title = title,
         subtitle = subtitle,
+        icon = icon,
         trailing = { Switch(checked = checked, onCheckedChange = onChange) },
     )
 }
@@ -733,12 +824,14 @@ private fun SwitchRow(
 private fun PickerRow(
     title: String,
     valueLabel: String,
+    icon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
     GroupedRow(
         onClick = onClick,
         title = title,
         subtitle = valueLabel,
+        icon = icon,
         trailing = { RowChevron() },
     )
 }
@@ -747,6 +840,7 @@ private fun PickerRow(
 private fun DownloadLocationRow(
     title: String,
     valueLabel: String,
+    icon: ImageVector? = null,
     isCustom: Boolean,
     onChoose: () -> Unit,
     onUseDefault: () -> Unit,
@@ -756,6 +850,7 @@ private fun DownloadLocationRow(
         onClick = onChoose,
         title = title,
         subtitle = valueLabel,
+        icon = icon,
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isCustom) {
@@ -773,10 +868,12 @@ private fun DownloadLocationRow(
 private fun NavigationRow(
     title: String,
     onClick: () -> Unit,
+    icon: ImageVector? = null,
 ) {
     GroupedRow(
         onClick = onClick,
         title = title,
+        icon = icon,
         trailing = { RowChevron() },
     )
 }

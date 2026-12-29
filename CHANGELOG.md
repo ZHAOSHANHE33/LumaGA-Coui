@@ -4,6 +4,20 @@
 
 版本号遵循语义化版本（versionCode = 主版本 × 10000 + 次版本 × 100 + 修订号）。
 
+## [1.1.32-coui] - 2026-12-29
+
+### 🐛 修复回复闪退（根因：两层竖直滚动嵌套）
+- 根因来自崩溃日志：`IllegalStateException: Vertically scrollable component was measured with an infinity maximum height constraints`。
+  COUI 17 的 `BottomSheet` 默认 `scrollableContent = true`，自己会用一层 `couiVerticalScroll` 包住内容；编辑器内容又自带一个
+  `Column(Modifier.verticalScroll(...))`，外层以无限高度测量内层滚动容器，打开编辑器的瞬间直接崩。
+- `AppBottomSheet` 新增 `scrollableContent` 参数（默认 `true` 透传），编辑器面板传 `false`，沿用编辑器自己的滚动容器。
+  其它三个面板（楼层面板 / 跳页选择器 / 签名编辑）内容里没有自己的滚动组件，维持由 COUI 面板统一滚动。
+
+### ✨ 设置页优化（对齐个人中心的视觉语言）
+- 每一行改用 COUI `Item` 的图标槽：30 个设置项各配语义图标，强调色 22dp，与个人中心同款；`GroupedRow` 增加可选 `icon` 参数。
+- 分组（折叠）标题左侧也加上组图标（外观 / 通用 / 主题列表 / 主题详情 / 帖子楼层 / 实验室 / 后端 / 关于），标题左缘与卡片内容对齐。
+- 分组间距 20dp → 16dp，footer 缩进对齐；保留所有折叠、摘要与 COUI 分隔线。
+
 ## [1.1.31-coui] - 2026-12-29
 
 ### ✨ 本地崩溃日志（可开关）

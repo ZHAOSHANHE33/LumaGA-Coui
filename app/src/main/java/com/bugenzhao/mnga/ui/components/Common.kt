@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -112,6 +113,7 @@ fun GroupedRow(
     onClick: (() -> Unit)? = null,
     title: String,
     subtitle: String? = null,
+    icon: ImageVector? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = CouiPageDefaults.themeColors()
@@ -120,6 +122,19 @@ fun GroupedRow(
     val subtitleText = subtitle
     Item(
         onClick = onClick,
+        // 图标与个人中心同款：COUI Item 的 icon 槽，主题强调色、22dp。
+        icon = if (icon != null) {
+            {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        } else {
+            null
+        },
         title = {
             Text(
                 title,

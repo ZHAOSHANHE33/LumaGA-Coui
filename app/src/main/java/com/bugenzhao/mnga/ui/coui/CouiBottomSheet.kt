@@ -30,10 +30,17 @@ import kotlinx.coroutines.launch
  * 玻璃材质：面板绘制在独立窗口里，材质依赖宿主窗口的采样源。源由根部的
  * `ProvideCouiMenuBackdrop` 提供，这里通过 `rememberCouiWindowBackdrop()` 取用；
  * 取不到源（没有挂背景源或系统版本不够）时退回纯色面板，不会崩。
+ *
+ * @param scrollableContent 是否由面板自带一层竖直滚动来包裹内容（COUI 17 起默认
+ *   `true`）。如果内容自己已经有 `Modifier.verticalScroll` / 列表，**必须传 `false`**：
+ *   两层竖直滚动嵌套时，内层会被外层以无限高度测量并抛
+ *   `IllegalStateException: Vertically scrollable component was measured with an
+ *   infinity maximum height constraints`。
  */
 @Composable
 fun AppBottomSheet(
     onDismissRequest: () -> Unit,
+    scrollableContent: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val visible = remember { mutableStateOf(true) }
@@ -50,6 +57,7 @@ fun AppBottomSheet(
         visible = visible,
         material = material,
         backdrop = windowBackdrop,
+        scrollableContent = scrollableContent,
         onDismissRequest = {
             if (visible.value) {
                 visible.value = false

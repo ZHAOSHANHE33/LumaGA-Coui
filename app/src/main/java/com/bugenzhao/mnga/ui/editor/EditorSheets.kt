@@ -240,10 +240,17 @@ private fun GenericEditorSheet(
 
     val title = L.str(context, ctx?.task?.actionTitle?.takeIf { it.isNotEmpty() } ?: "Editor")
 
-    AppBottomSheet(onDismissRequest = {
-        model.editorDismissed()
-        onDismiss()
-    }) {
+    // COUI 17 的 BottomSheet 默认 scrollableContent = true，自带一层竖直滚动；
+    // 编辑器内容下面已经有 Column(Modifier.verticalScroll)，两层嵌套会让内层滚动被
+    // 无限高度测量而直接抛 IllegalStateException（这就是「点回复闪退」的根因）。
+    // 这里关掉面板自带滚动，沿用编辑器自己的滚动容器。
+    AppBottomSheet(
+        onDismissRequest = {
+            model.editorDismissed()
+            onDismiss()
+        },
+        scrollableContent = false,
+    ) {
         Column(
             Modifier.fillMaxWidth()
                 .imePadding()
