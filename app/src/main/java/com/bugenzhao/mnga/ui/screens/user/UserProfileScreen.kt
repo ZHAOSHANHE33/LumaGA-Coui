@@ -24,12 +24,12 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FrontHand
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.bugenzhao.mnga.ui.coui.AppMenu
+import com.bugenzhao.mnga.ui.coui.CouiMenuEntry
 import com.bugenzhao.mnga.ui.coui.AppScaffold
 import androidx.compose.material3.Surface
 import com.itos.coui.segmentbutton.SegmentedControl
@@ -452,66 +452,82 @@ private fun ProfileOverflowMenu(
     IconButton(onClick = { expanded = true }) {
         Icon(Icons.Filled.MoreHoriz, contentDescription = L.str(context, "More"))
     }
-    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-        if (isMyself) {
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Edit Signature")) },
-                leadingIcon = { Icon(Icons.Outlined.EditNote, null) },
-                onClick = { expanded = false; onEditSignature() },
-            )
-        }
-        if (!isMyself) {
-            if (!anonymous) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "New Short Message")) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Chat, null) },
-                    onClick = { expanded = false; onNewMessage() },
-                )
-            }
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        L.str(context, if (blocked) "Unblock This User" else "Block This User"),
-                        color = if (blocked) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.error,
+    AppMenu(
+        expanded = expanded,
+        onDismissRequest = { expanded = false },
+        entries = buildList {
+            if (isMyself) {
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Edit Signature"),
+                        icon = Icons.Outlined.EditNote,
+                        onClick = onEditSignature,
                     )
-                },
-                leadingIcon = { Icon(Icons.Outlined.FrontHand, null) },
-                onClick = { expanded = false; onBlockUser() },
-            )
-        }
-        if (!anonymous) {
-            DropdownMenuItem(
-                text = { Text(L.str(context, "LumaGA Link")) },
-                leadingIcon = { Icon(Icons.Filled.Share, null) },
-                onClick = {
-                    expanded = false
-                    shareText(context, "mnga://user/${user.id}", user.name.displayString)
-                },
-            )
-            if (webURL != null) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "NGA Link")) },
-                    leadingIcon = { Icon(Icons.Filled.Share, null) },
-                    onClick = {
-                        expanded = false
-                        shareText(context, webURL, user.name.displayString)
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Open in Browser")) },
-                    leadingIcon = { Icon(Icons.Outlined.OpenInBrowser, null) },
-                    onClick = {
-                        expanded = false
-                        App.openURL.open(
-                            android.net.Uri.parse(webURL),
-                            prefs = App.prefs,
-                        )
-                    },
                 )
             }
-        }
-    }
+            if (!isMyself) {
+                if (!anonymous) {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "New Short Message"),
+                            icon = Icons.AutoMirrored.Filled.Chat,
+                            onClick = onNewMessage,
+                        )
+                    )
+                }
+                add(
+                    CouiMenuEntry(
+                        text = L.str(
+                            context,
+                            if (blocked) "Unblock This User" else "Block This User",
+                        ),
+                        icon = Icons.Outlined.FrontHand,
+                        // 破坏性操作：图标染成错误色，提示这条会拉黑对方。
+                        iconTint = if (blocked) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                        onClick = onBlockUser,
+                    )
+                )
+            }
+            if (!anonymous) {
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "LumaGA Link"),
+                        icon = Icons.Filled.Share,
+                        onClick = {
+                            shareText(context, "mnga://user/${user.id}", user.name.displayString)
+                        },
+                    )
+                )
+                if (webURL != null) {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "NGA Link"),
+                            icon = Icons.Filled.Share,
+                            onClick = {
+                                shareText(context, webURL, user.name.displayString)
+                            },
+                        )
+                    )
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "Open in Browser"),
+                            icon = Icons.Outlined.OpenInBrowser,
+                            onClick = {
+                                App.openURL.open(
+                                    android.net.Uri.parse(webURL),
+                                    prefs = App.prefs,
+                                )
+                            },
+                        )
+                    )
+                }
+            }
+        },
+    )
 }
 
 /** Light post row: topic subject + content preview + date. */

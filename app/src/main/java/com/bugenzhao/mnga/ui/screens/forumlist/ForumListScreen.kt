@@ -43,14 +43,14 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.bugenzhao.mnga.ui.coui.AppMenu
 import com.bugenzhao.mnga.ui.coui.AppScaffold
 import com.bugenzhao.mnga.ui.coui.AppTopAppBar
+import com.bugenzhao.mnga.ui.coui.CouiMenuEntry
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -165,7 +165,6 @@ fun ForumListScreen(
     val unreadCount by App.notis.unreadCountAnimated.collectAsState()
     var editMode by remember { mutableStateOf(false) }
     var moreMenuExpanded by remember { mutableStateOf(false) }
-    var filterSubmenuExpanded by remember { mutableStateOf(false) }
     var contextMenuForum by remember { mutableStateOf<Forum?>(null) }
 
     // -- Drag-reorder state for the favorites grid (edit mode). Cells are
@@ -270,9 +269,6 @@ fun ForumListScreen(
                         MoreMenu(
                             expanded = moreMenuExpanded,
                             onDismiss = { moreMenuExpanded = false },
-                            submenuExpanded = filterSubmenuExpanded,
-                            onSubmenuDismiss = { filterSubmenuExpanded = false },
-                            onSubmenuShow = { filterSubmenuExpanded = true },
                             filterMode = filterMode,
                             onFilterModeChange = { mode ->
                                 App.favoriteForums.showAll.value = mode.raw
@@ -617,54 +613,52 @@ private fun ForumContextMenu(
     onToggleFavorite: () -> Unit,
 ) {
     val context = LocalContext.current
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(
-            text = {
-                Text(
-                    L.str(
+    AppMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        entries = buildList {
+            add(
+                CouiMenuEntry(
+                    text = L.str(
                         context,
                         if (isFavorite) "Remove from Favorites" else "Mark as Favorite",
+                    ),
+                    icon = if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                    // 切换收藏后菜单保持打开，方便用户反悔。
+                    dismissOnClick = false,
+                    onClick = onToggleFavorite,
+                )
+            )
+            navID.mngaURL?.let { url ->
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Copy Link"),
+                        icon = Icons.Outlined.ContentCopy,
+                        onClick = { copyToClipboard(context, url) },
                     )
                 )
-            },
-            leadingIcon = {
-                Icon(
-                    if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                    contentDescription = null,
+            }
+            add(
+                CouiMenuEntry(
+                    text = L.str(context, "Share"),
+                    icon = Icons.Outlined.Share,
+                    onClick = {
+                        val url = navID.webpageURL ?: navID.mngaURL
+                        if (url != null) shareText(context, url)
+                    },
                 )
-            },
-            onClick = onToggleFavorite,
-        )
-        navID.mngaURL?.let { url ->
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Copy Link")) },
-                leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                onClick = {
-                    copyToClipboard(context, url)
-                    onDismiss()
-                },
             )
-        }
-        DropdownMenuItem(
-            text = { Text(L.str(context, "Share")) },
-            leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
-            onClick = {
-                val url = navID.webpageURL ?: navID.mngaURL
-                if (url != null) shareText(context, url)
-                onDismiss()
-            },
-        )
-        navID.webpageURL?.let { url ->
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Open in Browser")) },
-                leadingIcon = { Icon(Icons.Outlined.OpenInBrowser, contentDescription = null) },
-                onClick = {
-                    openInBrowser(context, url)
-                    onDismiss()
-                },
-            )
-        }
-    }
+            navID.webpageURL?.let { url ->
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Open in Browser"),
+                        icon = Icons.Outlined.OpenInBrowser,
+                        onClick = { openInBrowser(context, url) },
+                    )
+                )
+            }
+        },
+    )
 }
 
 /** The trailing "More" menu of the forum list, holding the forum filters. */
@@ -673,9 +667,6 @@ private fun ForumContextMenu(
 private fun MoreMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
-    submenuExpanded: Boolean,
-    onSubmenuShow: () -> Unit,
-    onSubmenuDismiss: () -> Unit,
     filterMode: FilterMode,
     onFilterModeChange: (FilterMode) -> Unit,
     onEditFavorites: () -> Unit,
@@ -685,78 +676,66 @@ private fun MoreMenu(
     onExpandAll: () -> Unit,
 ) {
     val context = LocalContext.current
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(
-            text = { Text(L.str(context, "Edit Favorites")) },
-            leadingIcon = {
-                Icon(Icons.Outlined.PlaylistAddCheck, contentDescription = null)
-            },
-            onClick = {
-                onEditFavorites()
-                onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(L.str(context, "History")) },
-            leadingIcon = {
-                Icon(Icons.Filled.HistoryEdu, contentDescription = null)
-            },
-            onClick = {
-                if (PlusModel.checkPlus(PlusFeature.TOPIC_HISTORY)) onHistory()
-                onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(L.str(context, "Filters")) },
-            leadingIcon = { Icon(Icons.Outlined.FilterList, contentDescription = null) },
-            onClick = onSubmenuShow,
-        )
-        DropdownMenu(
-            expanded = submenuExpanded,
-            onDismissRequest = onSubmenuDismiss,
-        ) {
-            FilterMode.entries.forEach { mode ->
-                DropdownMenuItem(
-                    text = { Text(L.str(context, mode.raw)) },
-                    leadingIcon = {
-                        Icon(
-                            if (mode == FilterMode.FAVORITES_ONLY) {
+    AppMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        showSelectionCheckmark = true,
+        entries = buildList {
+            add(
+                CouiMenuEntry(
+                    text = L.str(context, "Edit Favorites"),
+                    icon = Icons.Outlined.PlaylistAddCheck,
+                    onClick = onEditFavorites,
+                )
+            )
+            add(
+                CouiMenuEntry(
+                    text = L.str(context, "History"),
+                    icon = Icons.Filled.HistoryEdu,
+                    onClick = {
+                        if (PlusModel.checkPlus(PlusFeature.TOPIC_HISTORY)) onHistory()
+                    },
+                )
+            )
+            // 「筛选」是二级菜单：COUI 会在父项右侧显示展开箭头，点击后就地展开子菜单。
+            add(
+                CouiMenuEntry(
+                    text = L.str(context, "Filters"),
+                    icon = Icons.Outlined.FilterList,
+                    children = FilterMode.entries.map { mode ->
+                        CouiMenuEntry(
+                            text = L.str(context, mode.raw),
+                            icon = if (mode == FilterMode.FAVORITES_ONLY) {
                                 Icons.Outlined.Star
                             } else {
                                 Icons.Outlined.StarBorder
                             },
-                            contentDescription = null,
+                            selected = mode == filterMode,
+                            onClick = { onFilterModeChange(mode) },
                         )
                     },
-                    trailingIcon = {
-                        if (mode == filterMode) {
-                            Icon(Icons.Outlined.Check, contentDescription = null)
-                        }
-                    },
-                    onClick = { onFilterModeChange(mode) },
+                )
+            )
+            if (filterMode == FilterMode.ALL) {
+                add(
+                    CouiMenuEntry(
+                        text = L.str(
+                            context,
+                            if (anyCollapsed) {
+                                "Expand All Categories"
+                            } else {
+                                "Collapse All Categories"
+                            },
+                        ),
+                        icon = if (anyCollapsed) {
+                            Icons.Outlined.ExpandMore
+                        } else {
+                            Icons.Outlined.ExpandLess
+                        },
+                        onClick = { if (anyCollapsed) onExpandAll() else onCollapseAll() },
+                    )
                 )
             }
-        }
-        if (filterMode == FilterMode.ALL) {
-            if (!anyCollapsed) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Collapse All Categories")) },
-                    leadingIcon = { Icon(Icons.Outlined.ExpandLess, contentDescription = null) },
-                    onClick = {
-                        onCollapseAll()
-                        onDismiss()
-                    },
-                )
-            } else {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Expand All Categories")) },
-                    leadingIcon = { Icon(Icons.Outlined.ExpandMore, contentDescription = null) },
-                    onClick = {
-                        onExpandAll()
-                        onDismiss()
-                    },
-                )
-            }
-        }
-    }
+        },
+    )
 }

@@ -43,25 +43,27 @@ import androidx.compose.material.icons.outlined.Title
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import com.bugenzhao.mnga.ui.coui.AppTextField
 import com.bugenzhao.mnga.ui.coui.AppBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.bugenzhao.mnga.ui.coui.AppMenu
+import com.bugenzhao.mnga.ui.coui.CouiMenuEntry
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,7 +75,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bugenzhao.mnga.logicCallAsync
@@ -154,9 +155,7 @@ private fun GenericEditorSheet(
 
     LaunchedEffect(showEditor) { if (!showEditor) onDismiss() }
 
-    val editor = remember(ctx?.seed) { ContentEditorModel(ctx?.content ?: "") }
-    val text by editor.text.collectAsState()
-    val selection by editor.selection.collectAsState()
+    val editor = remember(ctx?.seed) { ContentEditorModel(TextFieldState(ctx?.content ?: "")) }
     val panel by editor.showing.collectAsState()
     val uploadingImage by editor.image.collectAsState()
 
@@ -191,7 +190,7 @@ private fun GenericEditorSheet(
     // directly, so mirror every text change into the context. Without this a
     // sticker inserted last shows up in the field but never gets sent.
     LaunchedEffect(editor) {
-        editor.text.collect { newText ->
+        snapshotFlow { editor.text }.collect { newText ->
             if (model.context.value?.content != newText) pushContent(newText)
         }
     }
@@ -291,16 +290,15 @@ private fun GenericEditorSheet(
 
                 if (c.to != null) {
                     Column {
-                        var toState by
-                            remember(c.seed) { mutableStateOf(TextFieldValue(c.to ?: "")) }
-                        OutlinedTextField(
-                            value = toState,
+                        var toText by remember(c.seed) { mutableStateOf(c.to ?: "") }
+                        AppTextField(
+                            value = toText,
                             onValueChange = {
-                                toState = it
-                                update { ctx0 -> ctx0.copy(to = it.text) }
+                                toText = it
+                                update { ctx0 -> ctx0.copy(to = it) }
                             },
-                            label = { Text(L.str(context, "Send To")) },
-                            singleLine = true,
+                            title = L.str(context, "Send To"),
+                            maxLines = 1,
                             modifier =
                                 Modifier.fillMaxWidth().focusRequester(sendToFocus),
                         )
@@ -313,30 +311,27 @@ private fun GenericEditorSheet(
                 }
 
                 if (c.subject != null) {
-                    var subjectState by
-                        remember(c.seed) { mutableStateOf(TextFieldValue(c.subject ?: "")) }
-                    OutlinedTextField(
-                        value = subjectState,
-                        onValueChange = {
-                            subjectState = it
-                            update { ctx0 -> ctx0.copy(subject = it.text) }
-                        },
-                        label = { Text(L.str(context, "Subject")) },
-                        singleLine = true,
+                    val subjectState = remember(c.seed) { TextFieldState(c.subject ?: "") }
+                    LaunchedEffect(subjectState) {
+                        snapshotFlow { subjectState.text.toString() }.collect { new ->
+                            update { ctx0 -> ctx0.copy(subject = new) }
+                        }
+                    }
+                    AppTextField(
+                        state = subjectState,
+                        title = L.str(context, "Subject"),
+                        maxLines = 1,
                         modifier =
                             Modifier.fillMaxWidth().focusRequester(subjectFocus),
-                        trailingIcon = {
+                        trailing = {
                             IconButton(
                                 onClick = {
                                     // Prepend a tag placeholder and select it.
                                     val inserted = "[...]"
-                                    subjectState =
-                                        TextFieldValue(
-                                            inserted + subjectState.text,
-                                            TextRange(1, inserted.length - 1),
-                                        )
-                                    update { ctx0 ->
-                                        ctx0.copy(subject = subjectState.text)
+                                    val current = subjectState.text.toString()
+                                    subjectState.edit {
+                                        replace(0, current.length, inserted + current)
+                                        selection = TextRange(1, inserted.length - 1)
                                     }
                                 },
                             ) {
@@ -349,14 +344,9 @@ private fun GenericEditorSheet(
                     )
                 }
 
-                OutlinedTextField(
-                    value = TextFieldValue(text, selection),
-                    onValueChange = { value ->
-                        editor.text.value = value.text
-                        editor.selection.value = value.selection
-                        if (value.text != text) pushContent(value.text)
-                    },
-                    label = { Text(L.str(context, "Content")) },
+                AppTextField(
+                    state = editor.state,
+                    title = L.str(context, "Content"),
                     minLines = 5,
                     maxLines = 12,
                     modifier =
@@ -527,39 +517,34 @@ private fun EditorToolbar(
             IconButton(onClick = { colorMenu = true }) {
                 Icon(Icons.Outlined.Palette, contentDescription = "color")
             }
-            DropdownMenu(expanded = colorMenu, onDismissRequest = { colorMenu = false }) {
-                COLOR_PALETTE.forEach { (name, hex) ->
-                    DropdownMenuItem(
-                        text = { Text(name) },
-                        leadingIcon = {
-                            Box(
-                                Modifier.size(14.dp)
-                                    .background(Color(0xFF000000 or hex))
-                            )
-                        },
-                        onClick = {
-                            editor.appendColor(name)
-                            colorMenu = false
-                        },
+            AppMenu(
+                expanded = colorMenu,
+                onDismissRequest = { colorMenu = false },
+                entries = COLOR_PALETTE.map { (name, hex) ->
+                    CouiMenuEntry(
+                        text = name,
+                        // 色块：一个纯色方块图标 + 把图标染成目标颜色。
+                        icon = ColorSwatchIcon,
+                        iconTint = Color(0xFF000000 or hex),
+                        onClick = { editor.appendColor(name) },
                     )
-                }
-            }
+                },
+            )
         }
         Box {
             IconButton(onClick = { sizeMenu = true }) {
                 Icon(Icons.Outlined.FormatSize, contentDescription = "size")
             }
-            DropdownMenu(expanded = sizeMenu, onDismissRequest = { sizeMenu = false }) {
-                (SMALL_SIZES + LARGE_SIZES).forEach { size ->
-                    DropdownMenuItem(
-                        text = { Text(size) },
-                        onClick = {
-                            editor.appendSize(size)
-                            sizeMenu = false
-                        },
+            AppMenu(
+                expanded = sizeMenu,
+                onDismissRequest = { sizeMenu = false },
+                entries = (SMALL_SIZES + LARGE_SIZES).map { size ->
+                    CouiMenuEntry(
+                        text = size,
+                        onClick = { editor.appendSize(size) },
                     )
-                }
-            }
+                },
+            )
         }
         IconButton(
             onClick = { editor.appendCollapsed(L.str(context, "Collapsed Content")) },

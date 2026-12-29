@@ -24,14 +24,14 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.bugenzhao.mnga.ui.coui.AppMenu
+import com.bugenzhao.mnga.ui.coui.AppUnderlinedTextField
 import com.bugenzhao.mnga.ui.coui.AppScaffold
+import com.bugenzhao.mnga.ui.coui.CouiMenuEntry
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bugenzhao.mnga.logicCallAsync
@@ -252,11 +253,11 @@ fun FavoritesScreen(navigator: Navigator, initialFolderId: String? = null) {
                 onClick = { showingRename = false },
             ),
         ) {
-            OutlinedTextField(
+            AppUnderlinedTextField(
                 value = newName,
                 onValueChange = { newName = it },
-                placeholder = { Text(L.str(context, "Folder Name")) },
-                singleLine = true,
+                placeholder = L.str(context, "Folder Name"),
+                maxLines = 1,
             )
         }
     }
@@ -286,11 +287,11 @@ fun FavoritesScreen(navigator: Navigator, initialFolderId: String? = null) {
                 onClick = { showingCreate = false },
             ),
         ) {
-            OutlinedTextField(
+            AppUnderlinedTextField(
                 value = newName,
                 onValueChange = { newName = it },
-                placeholder = { Text(L.str(context, "Folder Name")) },
-                singleLine = true,
+                placeholder = L.str(context, "Folder Name"),
+                maxLines = 1,
             )
         }
     }
@@ -329,83 +330,71 @@ private fun FolderMenu(
     onCreate: () -> Unit,
 ) {
     val context = LocalContext.current
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        if (currentFolder != null) {
-            DropdownMenuItem(
-                text = {
-                    Column {
-                        Text("#${currentFolder.id} ${currentFolder.name}")
-                        if (currentFolder.isDefault) {
-                            Text(
-                                L.str(context, "Default"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
-                onClick = {},
-                enabled = false,
-            )
-            if (!currentFolder.isDefault) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Make Default")) },
-                    leadingIcon = { Icon(Icons.Outlined.FolderOpen, contentDescription = null) },
-                    onClick = {
-                        onMakeDefault()
-                        onDismiss()
-                    },
+    // 当前文件夹的信息放在菜单顶部提示里（COUI 的 headerText 不参与选择），
+    // 默认文件夹的标记跟在名字后面，菜单项本身只支持单行文案。
+    val header = currentFolder?.let { folder ->
+        buildString {
+            append("#${folder.id} ${folder.name}")
+            if (folder.isDefault) append(" · ${L.str(context, "Default")}")
+        }
+    }
+    AppMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        showSelectionCheckmark = true,
+        headerText = header,
+        headerTextAlign = TextAlign.Start,
+        entries = buildList {
+            if (currentFolder != null) {
+                if (!currentFolder.isDefault) {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "Make Default"),
+                            icon = Icons.Outlined.FolderOpen,
+                            onClick = onMakeDefault,
+                        )
+                    )
+                }
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Rename"),
+                        icon = Icons.Outlined.Create,
+                        onClick = onRename,
+                    )
+                )
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Delete"),
+                        icon = Icons.Outlined.Delete,
+                        onClick = onDelete,
+                    )
                 )
             }
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Rename")) },
-                leadingIcon = { Icon(Icons.Outlined.Create, contentDescription = null) },
-                onClick = {
-                    onRename()
-                    onDismiss()
-                },
+            // Folder switcher.
+            folders.forEachIndexed { index, folder ->
+                add(
+                    CouiMenuEntry(
+                        text = if (folder.isDefault) {
+                            folder.name + " · " + L.str(context, "Default")
+                        } else {
+                            folder.name
+                        },
+                        selected = folder.id == currentFolder?.id,
+                        dividerBefore = index == 0 && currentFolder != null,
+                        onClick = { onSwitchFolder(folder) },
+                    )
+                )
+            }
+            add(
+                CouiMenuEntry(
+                    text = L.str(context, "New Folder"),
+                    icon = Icons.Outlined.Add,
+                    dividerBefore = folders.isNotEmpty(),
+                    onClick = onCreate,
+                )
             )
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Delete")) },
-                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
-                onClick = {
-                    onDelete()
-                    onDismiss()
-                },
-            )
-        }
-        // Folder switcher.
-        folders.forEach { folder ->
-            DropdownMenuItem(
-                text = {
-                    Column {
-                        Text(folder.name)
-                        if (folder.isDefault) {
-                            Text(
-                                L.str(context, "Default Folder"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
-                trailingIcon = {
-                    if (folder.id == currentFolder?.id) {
-                        Icon(Icons.Outlined.Check, contentDescription = null)
-                    }
-                },
-                onClick = { onSwitchFolder(folder) },
-            )
-        }
-        DropdownMenuItem(
-            text = { Text(L.str(context, "New Folder")) },
-            leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-            onClick = {
-                onCreate()
-                onDismiss()
-            },
-        )
-    }
+        },
+    )
 }
 
 /**

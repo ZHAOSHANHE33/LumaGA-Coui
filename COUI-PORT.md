@@ -142,7 +142,7 @@ ABI 的 `libBugly*.so`（约 1.4 MB），`abiFilters` 之后一并只剩 arm64 �
    `AppBottomSheet` 会自动退回纯色卡片/面板，不会崩。
 3. **顶栏模糊需要真机确认**。ColorOS 对 AOSP 的模糊/轮廓光有自己的一套实现，
    模拟器和真机表现可能不同。
-4. **`DropdownMenu` / `SegmentedButton` / `Slider` / `PullToRefresh` 同样保留 Material 3**，
+4. **`SegmentedButton` / `PullToRefresh` 仍然保留 Material 3**，
    配色跟随 COUI 色板。其中 COUI 已在 17.0.x 补齐 `Slider` 触感反馈开关、
    `SegmentedControl` 独立源与低版本分支，但切换组件本身涉及交互模型改动，
    仍按「风险高于收益」暂缓。
@@ -156,11 +156,23 @@ ABI 的 `libBugly*.so`（约 1.4 MB），`abiFilters` 之后一并只剩 arm64 �
 | 1. 窗口背景源 | **已完成** | `LumaGARoot` 根部挂了 `ProvideCouiMenuBackdrop(isolateContent = false)`，弹窗与底部面板的玻璃材质有了采样来源；源只挂在不透明正文节点上，全局浮层（含内置浏览器）不进采样区 |
 | 2. 底部面板 | **已完成** | 新增 `AppBottomSheet`，4 处 `ModalBottomSheet` 全部换成 COUI 面板，并保留退场动画 |
 | 3. R8 压缩 | **已启用** | 代码压缩与资源压缩均已开启，APK 体积从约 37 MB 降至约 25 MB；编译已完全迁移到 GitHub Actions |
-| 4. 菜单 | **未做** | COUI `Menu` 是数据驱动（`List<CouiMenuItem<T>>`），与现有 9 处 `DropdownMenu` 的 composable 槽结构差异太大，风险高于收益，暂时保留 Material 3 |
+| 4. 菜单 | **已完成** | 17 处下拉菜单全部换成 COUI `Menu`（71 个条目），其中「筛选 / 排序 / 分享」三处嵌套菜单改用 COUI 的二级菜单 |
 
-第 4 项如果要做，得把每个菜单从"在 composable 里逐个塞 `DropdownMenuItem`"改写成
-"先构造 `List<CouiMenuItem<T>>` 再交给 `Menu`"，改动集中在 `TopicListScreen`、
-`TopicDetailsScreen`、`ForumListScreen`、`PreferencesSheet` 几处。
+### 菜单适配层的做法
+
+COUI 的 `Menu` 是数据驱动的（`List<CouiMenuItem<T>>`），而业务侧习惯的是
+「每个条目自带回调」。适配层 `ui/coui/CouiMenu.kt` 用 `CouiMenuEntry` 收敛了
+这两种风格：条目自己带 `onClick` 和图标，点击后由适配层统一收起菜单；
+需要连续操作的条目可以传 `dismissOnClick = false` 保持菜单打开。
+
+二级菜单用 `CouiMenuEntry.children` 表达，父项只负责展开、不提交业务值。
+菜单顶部提示用 `headerText`（不参与选择），用来放「当前文件夹」「帖子 id」这类说明文字。
+
+### 输入框适配层的做法
+
+`ui/coui/CouiTextField.kt` 提供三个入口：`AppTextField`（无边框输入行）、
+`AppUnderlinedTextField`（带下划线、清除键与字数计数）、以及由
+`TextFieldState` 驱动的重载（贴图与 BBCode 工具栏需要程序化改写正文并摆放选区）。
 
 ### AppBottomSheet 的一个设计取舍
 

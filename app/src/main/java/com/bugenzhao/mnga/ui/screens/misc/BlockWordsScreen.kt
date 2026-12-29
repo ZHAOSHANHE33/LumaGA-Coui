@@ -28,7 +28,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.bugenzhao.mnga.ui.coui.AppTextField
 import com.bugenzhao.mnga.ui.coui.AppScaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
@@ -138,12 +138,12 @@ fun BlockWordsScreen(navigator: Navigator? = null) {
             ) {
                 if (newWord != null) {
                     item(key = "new-word") {
-                        OutlinedTextField(
+                        AppTextField(
                             value = newWord.orEmpty(),
                             onValueChange = { newWord = it },
-                            label = { Text(L.str(context, "New word")) },
-                            singleLine = true,
-                            trailingIcon = {
+                            title = L.str(context, "New word"),
+                            maxLines = 1,
+                            trailing = {
                                 Icon(
                                     Icons.Filled.Edit,
                                     contentDescription = null,

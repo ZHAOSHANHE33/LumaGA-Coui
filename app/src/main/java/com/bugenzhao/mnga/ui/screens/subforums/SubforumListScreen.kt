@@ -23,12 +23,12 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.bugenzhao.mnga.ui.coui.AppMenu
+import com.bugenzhao.mnga.ui.coui.CouiMenuEntry
 import com.bugenzhao.mnga.ui.coui.AppScaffold
 import androidx.compose.material3.Surface
 import com.itos.coui.switch.Switch
@@ -239,38 +239,29 @@ fun SubforumListScreen(navigator: Navigator, forumId: ForumId) {
                                 }
                             }
 
-                            DropdownMenu(
+                            AppMenu(
                                 expanded = contextMenuForum == forum,
                                 onDismissRequest = { contextMenuForum = null },
-                            ) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            L.str(
-                                                context,
-                                                if (isFavorite) {
-                                                    "Remove from Favorites"
-                                                } else {
-                                                    "Mark as Favorite"
-                                                },
-                                            )
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            if (isFavorite) Icons.Outlined.Star
-                                            else Icons.Outlined.StarBorder,
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        App.favoriteForums.toggle(forum) {
-                                            Haptics.lightImpact(view)
-                                        }
-                                        contextMenuForum = null
-                                    },
-                                )
-                            }
+                                entries = listOf(
+                                    CouiMenuEntry(
+                                        text = L.str(
+                                            context,
+                                            if (isFavorite) {
+                                                "Remove from Favorites"
+                                            } else {
+                                                "Mark as Favorite"
+                                            },
+                                        ),
+                                        icon = if (isFavorite) Icons.Outlined.Star
+                                        else Icons.Outlined.StarBorder,
+                                        onClick = {
+                                            App.favoriteForums.toggle(forum) {
+                                                Haptics.lightImpact(view)
+                                            }
+                                        },
+                                    )
+                                ),
+                            )
                         }
                     }
                 }

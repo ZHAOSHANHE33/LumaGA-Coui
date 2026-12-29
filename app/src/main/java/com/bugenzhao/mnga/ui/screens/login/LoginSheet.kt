@@ -19,8 +19,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +27,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.bugenzhao.mnga.ui.coui.AppMenu
+import com.bugenzhao.mnga.ui.coui.CouiMenuEntry
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -240,32 +240,24 @@ fun LoginSheet(onDismiss: () -> Unit) {
                             IconButton(onClick = { pagesMenuOpen.value = true }) {
                                 Icon(Icons.Filled.MoreVert, contentDescription = null)
                             }
-                            DropdownMenu(
+                            AppMenu(
                                 expanded = pagesMenuOpen.value,
                                 onDismissRequest = { pagesMenuOpen.value = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(L.str(context, "Sign In")) },
-                                    onClick = {
-                                        pagesMenuOpen.value = false
-                                        load(URLs.login)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(L.str(context, "Agreement")) },
-                                    onClick = {
-                                        pagesMenuOpen.value = false
-                                        openExternal(URLs.agreement)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(L.str(context, "Privacy")) },
-                                    onClick = {
-                                        pagesMenuOpen.value = false
-                                        openExternal(URLs.privacy)
-                                    },
-                                )
-                            }
+                                entries = listOf(
+                                    CouiMenuEntry(
+                                        text = L.str(context, "Sign In"),
+                                        onClick = { load(URLs.login) },
+                                    ),
+                                    CouiMenuEntry(
+                                        text = L.str(context, "Agreement"),
+                                        onClick = { openExternal(URLs.agreement) },
+                                    ),
+                                    CouiMenuEntry(
+                                        text = L.str(context, "Privacy"),
+                                        onClick = { openExternal(URLs.privacy) },
+                                    ),
+                                ),
+                            )
                         }
                     },
                 )

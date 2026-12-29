@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,14 +44,17 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.bugenzhao.mnga.ui.coui.AppMenu
+import com.bugenzhao.mnga.ui.coui.CouiMenuEntry
 import com.bugenzhao.mnga.ui.coui.AppScaffold
+import com.itos.coui.effect.CouiFloatingRenderer
+import com.itos.coui.floatingtoolbar.CouiFloatingToolbarItem
+import com.itos.coui.floatingtoolbar.FloatingToolbar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -88,6 +92,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bugenzhao.mnga.App
@@ -559,6 +564,35 @@ fun TopicDetailsScreen(
     val childLocateFloor: ((Post) -> Unit)? =
         if (forceLocalMode || onlyPostId != null) null else { post -> locatePostInCurrentTopic(post) }
 
+    // 顶部「更多」菜单与底部悬浮操作栏共用的回复动作。
+    val replyAction: (() -> Unit)? = if (onlyPostId == null && !mock && onPostAction != null) {
+        val target = first ?: topic.id.takeIf { it.isNotEmpty() }?.let { tid ->
+            val fid = items.firstOrNull()?.fid?.takeIf { it.isNotEmpty() }
+                ?: topic.fid.takeIf { it.isNotEmpty() }
+                ?: ""
+            Post.newBuilder()
+                .setId(PostId.newBuilder().setTid(tid).setPid("0").build())
+                .setFid(fid)
+                .build()
+        }
+        target?.let { post -> { onPostAction.invoke(PostRowAction.REPLY, post) } }
+    } else null
+
+    // 顶部「更多」菜单与底部悬浮操作栏共用的收藏动作。
+    val toggleFavoriteAction: (() -> Unit)? = if (!mock) {
+        {
+            toggleTopicFavor(
+                scope = scope,
+                view = view,
+                topicId = topic.id,
+                currentFavored = favoredOverride ?: topic.isFavored,
+                onResult = { favored -> favoredOverride = favored },
+            )
+        }
+    } else {
+        null
+    }
+
     AppScaffold(
         // 正文用亮色背景（与 AppBar 默认色一致，滚动后 AppBar 变暗区分）。
         containerColor = MaterialTheme.colorScheme.surface,
@@ -610,19 +644,7 @@ fun TopicDetailsScreen(
                         localMode = localMode,
                         atForum = atForum,
                         isFavorite = favoredOverride ?: topic.isFavored,
-                        onToggleFavorite = if (!mock) {
-                            {
-                                toggleTopicFavor(
-                                    scope = scope,
-                                    view = view,
-                                    topicId = topic.id,
-                                    currentFavored = favoredOverride ?: topic.isFavored,
-                                    onResult = { favored -> favoredOverride = favored },
-                                )
-                            }
-                        } else {
-                            null
-                        },
+                        onToggleFavorite = toggleFavoriteAction,
                         onAuthorOnly = {
                             if (PlusModel.checkPlus(PlusFeature.AUTHOR_ONLY)) {
                                 val isAnonymous = topic.authorName.isAnonymous()
@@ -653,18 +675,7 @@ fun TopicDetailsScreen(
                                 }
                             } else null
                         } else null,
-                        onReply = if (onlyPostId == null && !mock && onPostAction != null) {
-                            val target = first ?: topic.id.takeIf { it.isNotEmpty() }?.let { tid ->
-                                val fid = items.firstOrNull()?.fid?.takeIf { it.isNotEmpty() }
-                                    ?: topic.fid.takeIf { it.isNotEmpty() }
-                                    ?: ""
-                                Post.newBuilder()
-                                    .setId(PostId.newBuilder().setTid(tid).setPid("0").build())
-                                    .setFid(fid)
-                                    .build()
-                            }
-                            target?.let { post -> { onPostAction.invoke(PostRowAction.REPLY, post) } }
-                        } else null,
+                        onReply = replyAction,
                         onGotoTopic = if (onlyPostId != null && topic.id.isNotEmpty()) {
                             {
                                 // Leave the single-post view for the full topic.
@@ -678,6 +689,14 @@ fun TopicDetailsScreen(
                         } else null,
                     )
                 },
+            )
+        },
+        bottomBar = {
+            TopicActionToolbar(
+                onReply = replyAction,
+                onRefresh = { dataSource.refresh(animated = true) },
+                isFavorite = favoredOverride ?: topic.isFavored,
+                onToggleFavorite = toggleFavoriteAction,
             )
         },
     ) { padding ->
@@ -1681,108 +1700,128 @@ private fun TopicDetailsMoreMenu(
         IconButton(onClick = { open = true }) {
             Icon(Icons.Filled.MoreVert, contentDescription = null)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            // Debug id header.
-            Text(
-                "#" + topic.id + (topic.fav.takeIf { it.isNotEmpty() }?.let { " @$it" } ?: ""),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-            HorizontalDivider()
-            if (onJump != null) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Jump to...")) },
-                    leadingIcon = { Icon(Icons.Filled.SwapVert, null) },
-                    onClick = { open = false; onJump() },
-                )
-            }
-            if (onLoadFirstPage != null) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Load First Page")) },
-                    leadingIcon = { Icon(Icons.Filled.ArrowUpward, null) },
-                    onClick = { open = false; onLoadFirstPage() },
-                )
-            }
-            if (onReply != null) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Reply")) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Reply, null) },
-                    onClick = { open = false; onReply() },
-                )
-            }
-            if (onGotoTopic != null) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Goto Topic")) },
-                    leadingIcon = { Icon(Icons.Filled.SubdirectoryArrowRight, null) },
-                    onClick = { open = false; onGotoTopic() },
-                )
-            }
-            if (onJump != null || onLoadFirstPage != null || onReply != null || onGotoTopic != null) {
-                HorizontalDivider()
-            }
-            if (enableAuthorOnly) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Author Only")) },
-                    leadingIcon = { Icon(Icons.Filled.Person, null) },
-                    onClick = { open = false; onAuthorOnly() },
-                )
-            }
-            if (!localMode) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "View Cached Topic")) },
-                    leadingIcon = { Icon(Icons.Filled.Bookmark, null) },
-                    onClick = { open = false; onViewCached() },
-                )
-            }
-            if (onToggleFavorite != null) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            L.str(
+        AppMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            // 调试用的帖子 id 放在菜单顶部提示里（不参与选择）。
+            headerText = "#" + topic.id +
+                (topic.fav.takeIf { it.isNotEmpty() }?.let { " @$it" } ?: ""),
+            headerTextAlign = TextAlign.Start,
+            entries = buildList {
+                var needDivider = false
+                if (onJump != null) {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "Jump to..."),
+                            icon = Icons.Filled.SwapVert,
+                            onClick = onJump,
+                        )
+                    )
+                    needDivider = true
+                }
+                if (onLoadFirstPage != null) {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "Load First Page"),
+                            icon = Icons.Filled.ArrowUpward,
+                            dividerBefore = needDivider,
+                            onClick = onLoadFirstPage,
+                        )
+                    )
+                    needDivider = true
+                }
+                if (onReply != null) {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "Reply"),
+                            icon = Icons.AutoMirrored.Filled.Reply,
+                            dividerBefore = needDivider,
+                            onClick = onReply,
+                        )
+                    )
+                    needDivider = true
+                }
+                if (onGotoTopic != null) {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "Goto Topic"),
+                            icon = Icons.Filled.SubdirectoryArrowRight,
+                            dividerBefore = needDivider,
+                            onClick = onGotoTopic,
+                        )
+                    )
+                    needDivider = true
+                }
+                if (enableAuthorOnly) {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "Author Only"),
+                            icon = Icons.Filled.Person,
+                            dividerBefore = needDivider,
+                            onClick = onAuthorOnly,
+                        )
+                    )
+                    needDivider = false
+                }
+                if (!localMode) {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "View Cached Topic"),
+                            icon = Icons.Filled.Bookmark,
+                            dividerBefore = needDivider,
+                            onClick = onViewCached,
+                        )
+                    )
+                    needDivider = false
+                }
+                if (onToggleFavorite != null) {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(
                                 context,
                                 if (isFavorite) "Remove from Favorites" else "Mark as Favorite",
-                            )
+                            ),
+                            icon = if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                            dividerBefore = needDivider,
+                            onClick = onToggleFavorite,
                         )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                            contentDescription = null,
-                        )
-                    },
-                    onClick = { open = false; onToggleFavorite() },
+                    )
+                }
+                val navID = NavigationIdentifier.TopicID(topic.id, topic.fav.takeIf { it.isNotEmpty() })
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "LumaGA Link"),
+                        icon = Icons.Filled.Bookmark,
+                        dividerBefore = true,
+                        onClick = {
+                            navID.mngaURL?.let {
+                                val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                    as? android.content.ClipboardManager
+                                cm?.setPrimaryClip(
+                                    android.content.ClipData.newPlainText("LumaGA", it)
+                                )
+                            }
+                        },
+                    )
                 )
-            }
-            HorizontalDivider()
-            val navID = NavigationIdentifier.TopicID(topic.id, topic.fav.takeIf { it.isNotEmpty() })
-            DropdownMenuItem(
-                text = { Text(L.str(context, "LumaGA Link")) },
-                leadingIcon = { Icon(Icons.Filled.Bookmark, null) },
-                onClick = {
-                    navID.mngaURL?.let {
-                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                            as? android.content.ClipboardManager
-                        cm?.setPrimaryClip(
-                            android.content.ClipData.newPlainText("LumaGA", it)
-                        )
-                    }
-                    open = false
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Open in Browser")) },
-                leadingIcon = { Icon(Icons.Filled.OpenInBrowser, null) },
-                onClick = { open = false; openInBrowser(context, topic) },
-            )
-            if (atForum != null) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Goto Forum") + " " + atForum.name) },
-                    leadingIcon = { Icon(Icons.Filled.SwapVert, null) },
-                    onClick = { open = false; onGotoForum(atForum) },
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Open in Browser"),
+                        icon = Icons.Filled.OpenInBrowser,
+                        onClick = { openInBrowser(context, topic) },
+                    )
                 )
-            }
-        }
+                if (atForum != null) {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "Goto Forum") + " " + atForum.name,
+                            icon = Icons.Filled.SwapVert,
+                            onClick = { onGotoForum(atForum) },
+                        )
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -1920,6 +1959,79 @@ private fun ReplyChainOverlay(
             }
         }
     }
+}
+
+// endregion
+
+// region Bottom action toolbar
+
+/** 详情页底部悬浮操作栏里的动作。 */
+private enum class TopicToolbarAction { Reply, Refresh, Favorite }
+
+/**
+ * 底部悬浮操作栏：把「回复 / 刷新 / 收藏」三个高频动作提到屏幕底部。
+ *
+ * 用 COUI 的 `FloatingToolbar` 而不是普通按钮行：它是原厂的浮动表面形态，
+ * 带背景模糊、轮廓光与按压形变；窗口宽度放不下时，多余动作会自动收进「更多」菜单。
+ *
+ * 浮动表面需要独立渲染器，个别设备上创建会失败——失败就不显示这条栏，
+ * 页面本身照常可用。
+ */
+@Composable
+private fun TopicActionToolbar(
+    onReply: (() -> Unit)?,
+    onRefresh: () -> Unit,
+    isFavorite: Boolean,
+    onToggleFavorite: (() -> Unit)?,
+) {
+    val context = LocalContext.current
+    val rendering = remember { runCatching { CouiFloatingRenderer.standalone() } }
+    val renderer = rendering.getOrNull() ?: return
+
+    val items = buildList {
+        if (onReply != null) {
+            add(
+                CouiFloatingToolbarItem(
+                    value = TopicToolbarAction.Reply,
+                    label = L.str(context, "Reply"),
+                    icon = Icons.AutoMirrored.Filled.Reply,
+                )
+            )
+        }
+        add(
+            CouiFloatingToolbarItem(
+                value = TopicToolbarAction.Refresh,
+                label = L.str(context, "Refresh"),
+                icon = Icons.Filled.Refresh,
+            )
+        )
+        if (onToggleFavorite != null) {
+            add(
+                CouiFloatingToolbarItem(
+                    value = TopicToolbarAction.Favorite,
+                    label = L.str(
+                        context,
+                        if (isFavorite) "Remove from Favorites" else "Mark as Favorite",
+                    ),
+                    icon = if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                )
+            )
+        }
+    }
+    if (items.isEmpty()) return
+
+    FloatingToolbar(
+        items = items,
+        onItemClick = { action ->
+            when (action) {
+                TopicToolbarAction.Reply -> onReply?.invoke()
+                TopicToolbarAction.Refresh -> onRefresh()
+                TopicToolbarAction.Favorite -> onToggleFavorite?.invoke()
+            }
+        },
+        renderer = renderer,
+        modifier = Modifier.imePadding(),
+    )
 }
 
 // endregion

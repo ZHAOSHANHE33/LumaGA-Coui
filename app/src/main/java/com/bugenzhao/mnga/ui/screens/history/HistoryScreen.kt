@@ -25,7 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.bugenzhao.mnga.ui.coui.AppTextField
 import com.bugenzhao.mnga.ui.coui.AppScaffold
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -175,7 +175,7 @@ fun HistoryScreen(navigator: Navigator) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (searchActive) {
-                OutlinedTextField(
+                AppTextField(
                     value = searchText,
                     onValueChange = { value ->
                         searchText = value
@@ -184,10 +184,10 @@ fun HistoryScreen(navigator: Navigator) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                    placeholder = { Text(L.str(context, "Search History")) },
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    trailingIcon = {
+                    placeholder = L.str(context, "Search History"),
+                    maxLines = 1,
+                    leading = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    trailing = {
                         IconButton(onClick = {
                             searchText = ""
                             committedText = null

@@ -29,8 +29,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import com.bugenzhao.mnga.ui.coui.AppTextField
 import com.bugenzhao.mnga.ui.coui.AppScaffold
 import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
@@ -421,11 +421,11 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
             item(key = "backend") {
                 Section(header = L.str(context, "Backend")) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        OutlinedTextField(
+                        AppTextField(
                             value = baseURLText,
                             onValueChange = { baseURLText = it },
-                            label = { Text(L.str(context, "LumaGA Backend")) },
-                            singleLine = true,
+                            title = L.str(context, "LumaGA Backend"),
+                            maxLines = 1,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         TextButton(
@@ -440,11 +440,11 @@ fun PreferencesSheet(onDismiss: () -> Unit, navigator: Navigator? = null) {
                     )
                     if (device == Device.CUSTOM) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                            OutlinedTextField(
+                            AppTextField(
                                 value = customUAText,
                                 onValueChange = { customUAText = it },
-                                label = { Text(L.str(context, "Custom User-Agent")) },
-                                singleLine = true,
+                                title = L.str(context, "Custom User-Agent"),
+                                maxLines = 1,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             TextButton(

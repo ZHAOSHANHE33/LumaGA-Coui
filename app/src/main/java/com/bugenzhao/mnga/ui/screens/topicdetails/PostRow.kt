@@ -43,8 +43,6 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.ThumbDown
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +51,8 @@ import androidx.compose.material3.MaterialTheme
 import com.bugenzhao.mnga.ui.coui.AppBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.bugenzhao.mnga.ui.coui.AppMenu
+import com.bugenzhao.mnga.ui.coui.CouiMenuEntry
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -865,145 +865,168 @@ private fun PostRowContextMenu(
     val clipboard = LocalClipboardManager.current
     val authUid = App.authStorage.authInfo.collectAsState().value.uid
 
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        if (onPostAction != null && !mock && !dummy) {
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Reply")) },
-                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Reply, null) },
-                onClick = { onPostAction(PostRowAction.REPLY, post); onDismiss() },
-            )
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Quote")) },
-                leadingIcon = { Icon(Icons.Filled.FormatQuote, null) },
-                onClick = { onPostAction(PostRowAction.QUOTE, post); onDismiss() },
-            )
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Comment")) },
-                leadingIcon = { Icon(Icons.Filled.MapsUgc, null) },
-                onClick = { onPostAction(PostRowAction.COMMENT, post); onDismiss() },
-            )
-            if (authUid == post.authorId) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Edit")) },
-                    leadingIcon = { Icon(Icons.Filled.Edit, null) },
-                    onClick = { onPostAction(PostRowAction.MODIFY, post); onDismiss() },
+    AppMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        entries = buildList {
+            // 第一组（回复/引用/评论/编辑）之后接一条分隔线。
+            var needDivider = false
+            if (onPostAction != null && !mock && !dummy) {
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Reply"),
+                        icon = Icons.AutoMirrored.Filled.Reply,
+                        onClick = { onPostAction(PostRowAction.REPLY, post) },
+                    )
                 )
-            }
-            HorizontalDivider()
-        }
-
-        if (post.attachmentsList.isNotEmpty()) {            DropdownMenuItem(
-                text = { Text(L.str(context, "Attachments (%lld)", post.attachmentsList.size)) },
-                leadingIcon = { Icon(Icons.Filled.AttachFile, null) },
-                onClick = {
-                    onDismiss()
-                    onShowAttachments()
-                },
-            )
-        }
-
-        if (action != null && enableAuthorOnly && user != null) {
-            DropdownMenuItem(
-                text = { Text(L.str(context, "This Author Only")) },
-                leadingIcon = { Icon(Icons.Outlined.Person, null) },
-                onClick = {
-                    if (PlusModel.checkPlus(PlusFeature.AUTHOR_ONLY)) {
-                        onNavigateAuthorOnly?.invoke(post)
-                    }
-                    onDismiss()
-                },
-            )
-        }
-
-        if (action != null && action.hasQuotedReplies(post.id)) {
-            DropdownMenuItem(
-                text = { Text(L.str(context, "View Replies")) },
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                onClick = {
-                    action.showQuotedReplies(post.id)
-                    onDismiss()
-                },
-            )
-        }
-
-        if (locateFloor != null) {
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Locate This Floor")) },
-                leadingIcon = { Icon(Icons.Filled.LocationSearching, null) },
-                onClick = {
-                    locateFloor(post)
-                    onDismiss()
-                },
-            )
-        }
-
-        if (onPostAction != null && !mock && !dummy && authUid != post.authorId) {
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Report")) },
-                leadingIcon = { Icon(Icons.Filled.HelpOutline, null) },
-                onClick = { onPostAction(PostRowAction.REPORT, post); onDismiss() },
-            )
-        }
-
-        HorizontalDivider()
-
-        // `pid == "0"` is the main floor: share a topic link instead of a post one.
-        val navID: NavigationIdentifier =
-            if (post.id.pid == "0") {
-                NavigationIdentifier.TopicID(post.id.tid, null)
-            } else {
-                NavigationIdentifier.PostID(post.id.pid)
-            }
-        DropdownMenuItem(
-            text = { Text(L.str(context, "LumaGA Link")) },
-            leadingIcon = { Icon(Icons.Filled.Link, null) },
-            onClick = {
-                navID.mngaURL?.let { clipboard.setText(AnnotatedString(it)) }
-                onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(L.str(context, "NGA Link")) },
-            leadingIcon = { Icon(Icons.Filled.Link, null) },
-            onClick = {
-                navID.webpageURL?.let { clipboard.setText(AnnotatedString(it)) }
-                onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(L.str(context, "Share")) },
-            leadingIcon = { Icon(Icons.Filled.Share, null) },
-            onClick = {
-                val text = navID.webpageURL ?: navID.mngaURL ?: ""
-                runCatching {
-                    context.startActivity(
-                        Intent.createChooser(
-                            Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, text)
-                            },
-                            null,
-                        ),
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Quote"),
+                        icon = Icons.Filled.FormatQuote,
+                        onClick = { onPostAction(PostRowAction.QUOTE, post) },
+                    )
+                )
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Comment"),
+                        icon = Icons.Filled.MapsUgc,
+                        onClick = { onPostAction(PostRowAction.COMMENT, post) },
+                    )
+                )
+                if (authUid == post.authorId) {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "Edit"),
+                            icon = Icons.Filled.Edit,
+                            onClick = { onPostAction(PostRowAction.MODIFY, post) },
+                        )
                     )
                 }
-                onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(L.str(context, "Open in Browser")) },
-            leadingIcon = { Icon(Icons.Filled.OpenInBrowser, null) },
-            onClick = {
-                navID.webpageURL?.let {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it)),
-                        )
-                    }
+                needDivider = true
+            }
+
+            if (post.attachmentsList.isNotEmpty()) {
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Attachments (%lld)", post.attachmentsList.size),
+                        icon = Icons.Filled.AttachFile,
+                        dividerBefore = needDivider,
+                        onClick = { onShowAttachments() },
+                    )
+                )
+                needDivider = false
+            }
+
+            if (action != null && enableAuthorOnly && user != null) {
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "This Author Only"),
+                        icon = Icons.Outlined.Person,
+                        dividerBefore = needDivider,
+                        onClick = {
+                            if (PlusModel.checkPlus(PlusFeature.AUTHOR_ONLY)) {
+                                onNavigateAuthorOnly?.invoke(post)
+                            }
+                        },
+                    )
+                )
+                needDivider = false
+            }
+
+            if (action != null && action.hasQuotedReplies(post.id)) {
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "View Replies"),
+                        icon = Icons.Outlined.Search,
+                        dividerBefore = needDivider,
+                        onClick = { action.showQuotedReplies(post.id) },
+                    )
+                )
+                needDivider = false
+            }
+
+            if (locateFloor != null) {
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Locate This Floor"),
+                        icon = Icons.Filled.LocationSearching,
+                        dividerBefore = needDivider,
+                        onClick = { locateFloor(post) },
+                    )
+                )
+                needDivider = false
+            }
+
+            if (onPostAction != null && !mock && !dummy && authUid != post.authorId) {
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Report"),
+                        icon = Icons.Filled.HelpOutline,
+                        dividerBefore = needDivider,
+                        onClick = { onPostAction(PostRowAction.REPORT, post) },
+                    )
+                )
+            }
+
+            // `pid == "0"` is the main floor: share a topic link instead of a post one.
+            val navID: NavigationIdentifier =
+                if (post.id.pid == "0") {
+                    NavigationIdentifier.TopicID(post.id.tid, null)
+                } else {
+                    NavigationIdentifier.PostID(post.id.pid)
                 }
-                onDismiss()
-            },
-        )
-    }
+            add(
+                CouiMenuEntry(
+                    text = L.str(context, "LumaGA Link"),
+                    icon = Icons.Filled.Link,
+                    dividerBefore = true,
+                    onClick = { navID.mngaURL?.let { clipboard.setText(AnnotatedString(it)) } },
+                )
+            )
+            add(
+                CouiMenuEntry(
+                    text = L.str(context, "NGA Link"),
+                    icon = Icons.Filled.Link,
+                    onClick = { navID.webpageURL?.let { clipboard.setText(AnnotatedString(it)) } },
+                )
+            )
+            add(
+                CouiMenuEntry(
+                    text = L.str(context, "Share"),
+                    icon = Icons.Filled.Share,
+                    onClick = {
+                        val text = navID.webpageURL ?: navID.mngaURL ?: ""
+                        runCatching {
+                            context.startActivity(
+                                Intent.createChooser(
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, text)
+                                    },
+                                    null,
+                                ),
+                            )
+                        }
+                    },
+                )
+            )
+            add(
+                CouiMenuEntry(
+                    text = L.str(context, "Open in Browser"),
+                    icon = Icons.Filled.OpenInBrowser,
+                    onClick = {
+                        navID.webpageURL?.let {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it)),
+                                )
+                            }
+                        }
+                    },
+                )
+            )
+        },
+    )
 }
 
 // endregion

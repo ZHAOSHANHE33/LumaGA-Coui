@@ -1,5 +1,6 @@
 package com.bugenzhao.mnga.model
 
+import androidx.compose.foundation.text.input.TextFieldState
 import com.bugenzhao.mnga.protos.datamodel.PostAttachment
 import com.bugenzhao.mnga.protos.service.AsyncRequest
 import java.util.UUID
@@ -159,18 +160,26 @@ abstract class GenericPostModel(private val scope: CoroutineScope) {
 /**
  * Text + selection state for BBCode editing, ported from
  * `Models/ContentEditorModel.swift`.
+ *
+ * 正文与选区由 Compose 的 [TextFieldState] 承载：贴图、BBCode 工具栏和图片上传
+ * 都直接改这个状态，输入框也从它读值。这样两边不会再出现「改了但没进输入框」
+ * 的偏差，也不用再手工镜像一份文本与选区。
+ *
+ * 状态由调用方在组合里创建并传入（[TextFieldState] 属于组合期对象）。
  */
-class ContentEditorModel(initialText: String = "") {
+class ContentEditorModel(val state: TextFieldState) {
 
     enum class Panel { STICKER, NONE }
 
     val showing = MutableStateFlow(Panel.NONE)
-    val text = MutableStateFlow(initialText)
-    val selection = MutableStateFlow(
-        androidx.compose.ui.text.TextRange(initialText.length, initialText.length)
-    )
     val image = MutableStateFlow<ByteArray?>(null)
     val showingImagePicker = MutableStateFlow(false)
+
+    /** 当前正文。 */
+    val text: String get() = state.text.toString()
+
+    /** 当前选区。 */
+    val selection: TextRange get() = state.selection
 
     fun showSticker() {
         showing.value = Panel.STICKER
@@ -182,26 +191,23 @@ class ContentEditorModel(initialText: String = "") {
 
     /** Insert [string] at the selection, replacing it; caret lands after it. */
     fun insert(string: String) {
-        val current = text.value
-        val sel = selection.value
-        val start = sel.min.coerceIn(0, current.length)
-        val end = sel.max.coerceIn(0, current.length)
-        val newText = current.substring(0, start) + string + current.substring(end)
-        text.value = newText
-        selection.value = androidx.compose.ui.text.TextRange(start + string.length, start + string.length)
+        state.edit {
+            val start = selection.min.coerceIn(0, length)
+            val end = selection.max.coerceIn(0, length)
+            replace(start, end, string)
+            selection = TextRange(start + string.length)
+        }
     }
 
     /** Wrap the current selection with open/close markers. */
     fun wrapTag(open: String, close: String) {
-        val current = text.value
-        val sel = selection.value
-        val start = sel.min.coerceIn(0, current.length)
-        val end = sel.max.coerceIn(0, current.length)
-        val inner = current.substring(start, end)
-        val newText =
-            current.substring(0, start) + open + inner + close + current.substring(end)
-        text.value = newText
-        selection.value = androidx.compose.ui.text.TextRange(start + open.length, start + open.length + inner.length)
+        state.edit {
+            val start = selection.min.coerceIn(0, length)
+            val end = selection.max.coerceIn(0, length)
+            val inner = asCharSequence().toString().substring(start, end)
+            replace(start, end, open + inner + close)
+            selection = TextRange(start + open.length, start + open.length + inner.length)
+        }
     }
 
     fun appendTag(tag: String, attribute: String? = null) {

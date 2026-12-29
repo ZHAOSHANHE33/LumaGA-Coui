@@ -1,5 +1,6 @@
 package com.bugenzhao.mnga.ui.screens.topiclist
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 
 import androidx.compose.foundation.layout.Box
@@ -31,14 +32,16 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.ThumbUp
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.itos.coui.effect.CouiFloatingRenderer
+import com.itos.coui.floatingactionbutton.Fab
+import com.bugenzhao.mnga.ui.coui.AppMenu
 import com.bugenzhao.mnga.ui.coui.AppScaffold
+import com.bugenzhao.mnga.ui.coui.CouiMenuEntry
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import com.bugenzhao.mnga.ui.coui.AppTopAppBar
@@ -224,8 +227,6 @@ fun TopicListScreen(
     }
 
     var moreMenuExpanded by remember { mutableStateOf(false) }
-    var orderMenuExpanded by remember { mutableStateOf(false) }
-    var shareMenuExpanded by remember { mutableStateOf(false) }
     var rangeMenuExpanded by remember { mutableStateOf(false) }
     var contextMenuTopic by remember { mutableStateOf<Topic?>(null) }
 
@@ -282,32 +283,22 @@ fun TopicListScreen(
                                     contentDescription = L.str(context, "Range"),
                                 )
                             }
-                            DropdownMenu(
+                            AppMenu(
                                 expanded = rangeMenuExpanded,
                                 onDismissRequest = { rangeMenuExpanded = false },
-                            ) {
-                                listOf(
+                                showSelectionCheckmark = true,
+                                entries = listOf(
                                     HotTopicListRequest.DateRange.DAY to "Last 24 hours",
                                     HotTopicListRequest.DateRange.WEEK to "Last week",
                                     HotTopicListRequest.DateRange.MONTH to "Last month",
-                                ).forEach { (range, label) ->
-                                    DropdownMenuItem(
-                                        text = { Text(L.str(context, label)) },
-                                        trailingIcon = {
-                                            if (range == hotRange) {
-                                                Icon(
-                                                    Icons.Outlined.Check,
-                                                    contentDescription = null,
-                                                )
-                                            }
-                                        },
-                                        onClick = {
-                                            hotRange = range
-                                            rangeMenuExpanded = false
-                                        },
+                                ).map { (range, label) ->
+                                    CouiMenuEntry(
+                                        text = L.str(context, label),
+                                        selected = range == hotRange,
+                                        onClick = { hotRange = range },
                                     )
-                                }
-                            }
+                                },
+                            )
                         }
                     } else {
                         if (!mock && signedIn && editor != null) {
@@ -328,19 +319,12 @@ fun TopicListScreen(
                             TopicListMoreMenu(
                                 expanded = moreMenuExpanded,
                                 onDismiss = { moreMenuExpanded = false },
-                                orderMenuExpanded = orderMenuExpanded,
-                                onOrderMenuShow = { orderMenuExpanded = true },
-                                onOrderMenuDismiss = { orderMenuExpanded = false },
-                                shareMenuExpanded = shareMenuExpanded,
-                                onShareMenuShow = { shareMenuExpanded = true },
-                                onShareMenuDismiss = { shareMenuExpanded = false },
                                 mock = mock,
                                 debugName = forumId.idDisplay() +
                                     " " + (responseForum?.name ?: ""),
                                 orderOrDefault = orderOrDefault,
                                 onOrderChange = {
                                     App.prefs.defaultTopicListOrderRaw.value = it.raw
-                                    orderMenuExpanded = false
                                     moreMenuExpanded = false
                                 },
                                 onHotTopics = {
@@ -387,25 +371,44 @@ fun TopicListScreen(
         },
         floatingActionButton = {
             if (showRefreshButton && !dataSource.isInitialLoading) {
-                SmallFloatingActionButton(
-                    onClick = {
-                        if (!state.isLoading && !state.isRefreshing) triggerRefresh()
-                    },
-                    // COUI 的 Scaffold 不负责 FAB 定位（M3 会自动放右下，COUI 不会），
-                    // 位置要宿主自己给，否则默认落在左上角压住第一条。
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(16.dp),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    if (state.isRefreshing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
+                // COUI 的浮动按钮需要独立渲染器；个别设备上创建失败时退回 Material 的 FAB。
+                val rendering = remember { runCatching { CouiFloatingRenderer.standalone() } }
+                val renderer = rendering.getOrNull()
+                if (renderer != null) {
+                    Fab(
+                        onClick = {
+                            if (!state.isLoading && !state.isRefreshing) triggerRefresh()
+                        },
+                        renderer = renderer,
+                        // COUI 的 Scaffold 不负责 FAB 定位（M3 会自动放右下，COUI 不会），
+                        // 位置要宿主自己给，否则默认落在左上角压住第一条。
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp),
+                    ) {
+                        if (state.isRefreshing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                Icons.Outlined.Refresh,
+                                contentDescription = L.str(context, "Refresh"),
+                            )
+                        }
+                    }
+                } else {
+                    SmallFloatingActionButton(
+                        onClick = {
+                            if (!state.isLoading && !state.isRefreshing) triggerRefresh()
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
                         Icon(
                             Icons.Outlined.Refresh,
                             contentDescription = L.str(context, "Refresh"),
@@ -517,7 +520,6 @@ private fun TopicListItem(
     onNavigateToForum: (ForumId) -> Unit,
 ) {
     val context = LocalContext.current
-    var shareMenuExpanded by remember { mutableStateOf(false) }
 
     SwipeToFavorBox(onFavor = onToggleFavor, enabled = swipeToFavor) {
         Box {
@@ -540,92 +542,76 @@ private fun TopicListItem(
                 )
             }
 
-            DropdownMenu(
+            AppMenu(
                 expanded = contextMenuTopic == topic,
-                onDismissRequest = {
-                    shareMenuExpanded = false
-                    onDismissMenu()
-                },
-            ) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Goto Topic")) },
-                    leadingIcon = { Icon(Icons.Outlined.ArrowForward, contentDescription = null) },
-                    onClick = {
-                        onClick()
-                        onDismissMenu()
-                    },
-                )
-                val title = topicSubjectContent(topic).trim()
-                if (title.isNotEmpty()) {
-                    DropdownMenuItem(
-                        text = { Text(L.str(context, "Copy Title")) },
-                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                        onClick = {
-                            copyToClipboard(context, title)
-                            onDismissMenu()
-                        },
+                onDismissRequest = { onDismissMenu() },
+                entries = buildList {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "Goto Topic"),
+                            icon = Icons.Outlined.ArrowForward,
+                            onClick = { onClick() },
+                        )
                     )
-                }
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Share")) },
-                    leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
-                    onClick = { shareMenuExpanded = true },
-                )
-                DropdownMenu(
-                    expanded = shareMenuExpanded,
-                    onDismissRequest = { shareMenuExpanded = false },
-                ) {
+                    val title = topicSubjectContent(topic).trim()
+                    if (title.isNotEmpty()) {
+                        add(
+                            CouiMenuEntry(
+                                text = L.str(context, "Copy Title"),
+                                icon = Icons.Outlined.ContentCopy,
+                                onClick = { copyToClipboard(context, title) },
+                            )
+                        )
+                    }
                     val navID = topicNavID(topic)
-                    ShareLinksMenuItems(
-                        shareTitle = topicSubjectFull(topic),
-                        mngaURL = navID.mngaURL,
-                        webpageURL = navID.webpageURL,
-                        onDone = {
-                            shareMenuExpanded = false
-                            onDismissMenu()
-                        },
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "Share"),
+                            icon = Icons.Outlined.Share,
+                            children = shareLinksMenuEntries(
+                                context = context,
+                                shareTitle = topicSubjectFull(topic),
+                                mngaURL = navID.mngaURL,
+                                webpageURL = navID.webpageURL,
+                            ),
+                        )
                     )
-                }
-            }
+                },
+            )
         }
     }
 }
 
 /** The three share entries (LumaGA link / NGA link / open in browser). */
-@Composable
-private fun ShareLinksMenuItems(
+private fun shareLinksMenuEntries(
+    context: Context,
     shareTitle: String,
     mngaURL: String?,
     webpageURL: String?,
-    onDone: () -> Unit,
-) {
-    val context = LocalContext.current
+): List<CouiMenuEntry> = buildList {
     mngaURL?.let { url ->
-        DropdownMenuItem(
-            text = { Text(L.str(context, "LumaGA Link")) },
-            leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
-            onClick = {
-                shareText(context, "$shareTitle $url".trim())
-                onDone()
-            },
+        add(
+            CouiMenuEntry(
+                text = L.str(context, "LumaGA Link"),
+                icon = Icons.Outlined.Share,
+                onClick = { shareText(context, "$shareTitle $url".trim()) },
+            )
         )
     }
     webpageURL?.let { url ->
-        DropdownMenuItem(
-            text = { Text(L.str(context, "NGA Link")) },
-            leadingIcon = { Icon(Icons.Outlined.Language, contentDescription = null) },
-            onClick = {
-                shareText(context, "$shareTitle $url".trim())
-                onDone()
-            },
+        add(
+            CouiMenuEntry(
+                text = L.str(context, "NGA Link"),
+                icon = Icons.Outlined.Language,
+                onClick = { shareText(context, "$shareTitle $url".trim()) },
+            )
         )
-        DropdownMenuItem(
-            text = { Text(L.str(context, "Open in Browser")) },
-            leadingIcon = { Icon(Icons.Outlined.OpenInBrowser, contentDescription = null) },
-            onClick = {
-                openInBrowser(context, url)
-                onDone()
-            },
+        add(
+            CouiMenuEntry(
+                text = L.str(context, "Open in Browser"),
+                icon = Icons.Outlined.OpenInBrowser,
+                onClick = { openInBrowser(context, url) },
+            )
         )
     }
 }
@@ -651,12 +637,6 @@ private fun ForumShortcutRow(
 private fun TopicListMoreMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
-    orderMenuExpanded: Boolean,
-    onOrderMenuShow: () -> Unit,
-    onOrderMenuDismiss: () -> Unit,
-    shareMenuExpanded: Boolean,
-    onShareMenuShow: () -> Unit,
-    onShareMenuDismiss: () -> Unit,
     mode: TopicListMode = TopicListMode.NORMAL,
     mock: Boolean,
     debugName: String,
@@ -679,165 +659,120 @@ private fun TopicListMoreMenu(
     webpageURL: String?,
 ) {
     val context = LocalContext.current
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        if (!mock) {
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        debugName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    AppMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        showSelectionCheckmark = true,
+        entries = buildList {
+            if (!mock) {
+                add(
+                    CouiMenuEntry(
+                        text = debugName,
+                        enabled = false,
                     )
-                },
-                onClick = {},
-                enabled = false,
-            )
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Order by")) },
-                trailingIcon = {
-                    Text(
-                        L.str(
-                            context,
-                            if (orderOrDefault == TopicListOrder.POST_DATE) {
-                                "Latest Topics"
-                            } else {
-                                "Latest Replies"
-                            },
+                )
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Order by"),
+                        children = listOf(
+                            CouiMenuEntry(
+                                text = L.str(context, "Latest Replies"),
+                                selected = orderOrDefault == TopicListOrder.LAST_POST,
+                                onClick = { onOrderChange(TopicListOrder.LAST_POST) },
+                            ),
+                            CouiMenuEntry(
+                                text = L.str(context, "Latest Topics"),
+                                selected = orderOrDefault == TopicListOrder.POST_DATE,
+                                onClick = { onOrderChange(TopicListOrder.POST_DATE) },
+                            ),
                         ),
-                        style = MaterialTheme.typography.labelSmall,
                     )
-                },
-                onClick = onOrderMenuShow,
-            )
-            DropdownMenu(
-                expanded = orderMenuExpanded,
-                onDismissRequest = onOrderMenuDismiss,
-            ) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Latest Replies")) },
-                    trailingIcon = {
-                        if (orderOrDefault == TopicListOrder.LAST_POST) {
-                            Icon(Icons.Outlined.Check, contentDescription = null)
-                        }
-                    },
-                    onClick = { onOrderChange(TopicListOrder.LAST_POST) },
                 )
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Latest Topics")) },
-                    trailingIcon = {
-                        if (orderOrDefault == TopicListOrder.POST_DATE) {
-                            Icon(Icons.Outlined.Check, contentDescription = null)
-                        }
-                    },
-                    onClick = { onOrderChange(TopicListOrder.POST_DATE) },
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Hot Topics"),
+                        icon = Icons.Outlined.LocalFireDepartment,
+                        onClick = {
+                            if (PlusModel.checkPlus(PlusFeature.HOT_TOPIC)) onHotTopics()
+                        },
+                    )
+                )
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Recommended Topics"),
+                        icon = Icons.Outlined.ThumbUp,
+                        onClick = onRecommended,
+                    )
+                )
+                if (toppedTopicID != null) {
+                    add(
+                        CouiMenuEntry(
+                            text = L.str(context, "Topped Topic"),
+                            icon = Icons.Outlined.PushPin,
+                            onClick = { onToppedTopic(toppedTopicID) },
+                        )
+                    )
+                }
+            }
+
+            // Share submenu.
+            add(
+                CouiMenuEntry(
+                    text = L.str(context, "Share"),
+                    icon = Icons.Outlined.Share,
+                    children = shareLinksMenuEntries(
+                        context = context,
+                        shareTitle = shareTitle,
+                        mngaURL = mngaURL,
+                        webpageURL = webpageURL,
+                    ),
+                )
+            )
+
+            if (hasSubforums) {
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Subforums"),
+                        icon = Icons.Outlined.Category,
+                        onClick = onSubforums,
+                    )
                 )
             }
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Hot Topics")) },
-                leadingIcon = {
-                    Icon(Icons.Outlined.LocalFireDepartment, contentDescription = null)
-                },
-                onClick = {
-                    if (PlusModel.checkPlus(PlusFeature.HOT_TOPIC)) onHotTopics()
-                    onDismiss()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Recommended Topics")) },
-                leadingIcon = { Icon(Icons.Outlined.ThumbUp, contentDescription = null) },
-                onClick = {
-                    onRecommended()
-                    onDismiss()
-                },
-            )
-            if (toppedTopicID != null) {
-                DropdownMenuItem(
-                    text = { Text(L.str(context, "Topped Topic")) },
-                    leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
+            if (!mock) {
+                add(
+                    CouiMenuEntry(
+                        text = L.str(context, "Search Topics"),
+                        icon = Icons.Outlined.Search,
+                        onClick = onTopicSearch,
+                    )
+                )
+            }
+            add(
+                CouiMenuEntry(
+                    text = L.str(context, "History"),
+                    icon = Icons.Filled.HistoryEdu,
                     onClick = {
-                        onToppedTopic(toppedTopicID)
-                        onDismiss()
+                        if (PlusModel.checkPlus(PlusFeature.TOPIC_HISTORY)) onHistory()
                     },
                 )
-            }
-        }
-
-        // Share submenu.
-        DropdownMenuItem(
-            text = { Text(L.str(context, "Share")) },
-            leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
-            onClick = onShareMenuShow,
-        )
-        DropdownMenu(
-            expanded = shareMenuExpanded,
-            onDismissRequest = onShareMenuDismiss,
-        ) {
-            ShareLinksMenuItems(
-                shareTitle = shareTitle,
-                mngaURL = mngaURL,
-                webpageURL = webpageURL,
-                onDone = {
-                    onShareMenuDismiss()
-                    onDismiss()
-                },
             )
-        }
-
-        if (hasSubforums) {
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Subforums")) },
-                leadingIcon = { Icon(Icons.Outlined.Category, contentDescription = null) },
-                onClick = {
-                    onSubforums()
-                    onDismiss()
-                },
+            add(
+                CouiMenuEntry(
+                    text = L.str(context, "Refresh"),
+                    icon = Icons.Outlined.Refresh,
+                    onClick = onRefresh,
+                )
             )
-        }
-        if (!mock) {
-            DropdownMenuItem(
-                text = { Text(L.str(context, "Search Topics")) },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                onClick = {
-                    onTopicSearch()
-                    onDismiss()
-                },
-            )
-        }
-        DropdownMenuItem(
-            text = { Text(L.str(context, "History")) },
-            leadingIcon = { Icon(Icons.Filled.HistoryEdu, contentDescription = null) },
-            onClick = {
-                if (PlusModel.checkPlus(PlusFeature.TOPIC_HISTORY)) onHistory()
-                onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(L.str(context, "Refresh")) },
-            leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
-            onClick = {
-                onRefresh()
-                onDismiss()
-            },
-        )
-        DropdownMenuItem(
-            text = {
-                Text(
-                    L.str(
+            add(
+                CouiMenuEntry(
+                    text = L.str(
                         context,
                         if (isFavorite) "Remove from Favorites" else "Mark as Favorite",
-                    )
+                    ),
+                    icon = if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                    onClick = onToggleFavorite,
                 )
-            },
-            leadingIcon = {
-                Icon(
-                    if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                    contentDescription = null,
-                )
-            },
-            onClick = {
-                onToggleFavorite()
-                onDismiss()
-            },
-        )
-    }
+            )
+        },
+    )
 }
