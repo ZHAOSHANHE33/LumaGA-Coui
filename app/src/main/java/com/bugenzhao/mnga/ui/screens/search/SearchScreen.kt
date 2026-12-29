@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import com.bugenzhao.mnga.ui.coui.AppTextField
+import com.itos.coui.segmentbutton.SegmentedControl
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -256,17 +258,37 @@ fun SearchScreen(
         topBar = {
             AppTopAppBar(
                 title = {
-                    SearchCapsule(
-                        text = text,
-                        hint = L.str(context, "Search"),
-                        focusRequester = fieldFocus,
-                        onTextChange = { value ->
+                    AppTextField(
+                        value = text,
+                        onValueChange = { value ->
                             text = value
                             // Clearing the field clears the committed query.
                             if (value.isEmpty()) committedText = null
                         },
-                        onCommit = { commit(text) },
-                        modifier = Modifier.padding(end = 12.dp),
+                        placeholder = L.str(context, "Search"),
+                        maxLines = 1,
+                        leading = {
+                            Icon(Icons.Outlined.Search, contentDescription = null)
+                        },
+                        trailing = if (text.isEmpty()) {
+                            null
+                        } else {
+                            {
+                                IconButton(onClick = {
+                                    text = ""
+                                    committedText = null
+                                }) {
+                                    Icon(
+                                        Icons.Filled.Cancel,
+                                        contentDescription = L.str(context, "Clear"),
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(fieldFocus)
+                            .padding(end = 8.dp),
                     )
                 },
                 navigationIcon = {
@@ -282,17 +304,16 @@ fun SearchScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            // Continues the app bar's surface so the strip belongs to the
-            // chrome, not to the page.
-            Surface(color = MaterialTheme.colorScheme.surface) {
-                SegmentedTabs(
-                    titles = SearchTab.entries.map { L.str(context, it.titleKey) },
-                    // Follows the swipe itself, not just the settled page.
-                    position = pagerState.currentPage + pagerState.currentPageOffsetFraction,
-                    onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                )
-            }
+            SegmentedControl(
+                labels = SearchTab.entries.map { L.str(context, it.titleKey) },
+                selectedIndex = pagerState.currentPage,
+                onSelected = { index ->
+                    scope.launch { pagerState.animateScrollToPage(index) }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+            )
 
             HorizontalPager(
                 state = pagerState,
@@ -348,170 +369,6 @@ fun SearchScreen(
 @Composable
 private fun isDarkScheme(): Boolean =
     MaterialTheme.colorScheme.surface.luminance() < 0.5f
-
-// region App bar field
-
-/**
- * FluxDo's app bar field: a rounded capsule holding the query, drawing its own
- * hint (a `TextField` placeholder cannot be aligned inside a fixed height).
- */
-@Composable
-private fun SearchCapsule(
-    text: String,
-    hint: String,
-    focusRequester: FocusRequester,
-    onTextChange: (String) -> Unit,
-    onCommit: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(36.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(start = 10.dp, end = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            Icons.Outlined.Search,
-            contentDescription = null,
-            modifier = Modifier.size(17.dp),
-            tint = muted.copy(alpha = 0.75f),
-        )
-        Spacer(Modifier.width(7.dp))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (text.isEmpty()) {
-                Text(
-                    hint,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = muted.copy(alpha = 0.7f),
-                    maxLines = 1,
-                )
-            }
-            BasicTextField(
-                value = text,
-                onValueChange = onTextChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
-                ),
-                singleLine = true,
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onCommit() }),
-            )
-        }
-        if (text.isNotEmpty()) {
-            // The filled glyph, the way a platform search field clears itself.
-            Icon(
-                Icons.Filled.Cancel,
-                contentDescription = L.str(context, "Clear"),
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .clickable { onTextChange("") }
-                    .padding(4.dp),
-                tint = muted.copy(alpha = 0.55f),
-            )
-        }
-    }
-}
-
-// endregion
-
-// region Tabs
-
-/**
- * A two-segment control instead of the stock underlined tab row: a single
- * track with a thumb that slides under the finger as the pager is dragged,
- * which suits a chooser of two short labels better than a full-width
- * indicator.
- */
-@Composable
-private fun SegmentedTabs(
-    titles: List<String>,
-    position: Float,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (titles.isEmpty()) return
-    val dark = isDarkScheme()
-    val inset = 3.dp
-    val height = 34.dp
-    val selected = position.roundToInt().coerceIn(titles.indices)
-
-    BoxWithConstraints(
-        modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-    ) {
-        val segmentWidth: Dp = (maxWidth - inset * 2) / titles.size
-        val clamped = position.coerceIn(0f, (titles.size - 1).toFloat())
-        Box(
-            Modifier
-                .padding(inset)
-                .offset(x = segmentWidth * clamped)
-                .width(segmentWidth)
-                .fillMaxHeight()
-                .shadow(
-                    // Light mode lifts the thumb off the track; in the dark
-                    // scheme a shadow is invisible and the fill does the work.
-                    elevation = if (dark) 0.dp else 2.dp,
-                    shape = RoundedCornerShape(8.dp),
-                    clip = false,
-                )
-                .clip(RoundedCornerShape(8.dp))
-                .background(
-                    if (dark) {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    }
-                ),
-        )
-        Row(Modifier.fillMaxSize()) {
-            titles.forEachIndexed { index, title ->
-                val isSelected = index == selected
-                val color by animateColorAsState(
-                    if (isSelected) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    label = "tabLabel",
-                )
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        // No ripple: the sliding thumb is the feedback.
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { onSelect(index) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = color,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
-}
-
-// endregion
 
 // region Topic options
 

@@ -564,6 +564,13 @@ fun TopicDetailsScreen(
     val childLocateFloor: ((Post) -> Unit)? =
         if (forceLocalMode || onlyPostId != null) null else { post -> locatePostInCurrentTopic(post) }
 
+    // 回复编辑器（底部面板，独立窗口）打开时把悬浮操作栏收起来：
+    // 既避免两层浮层叠在一起，也避免面板窗口弹出时悬浮栏还在采样背景。
+    val replyEditorShow = remember(editor) {
+        editor?.postReply?.showEditor ?: MutableStateFlow(false)
+    }
+    val replyEditorOpen by replyEditorShow.collectAsState()
+
     // 顶部「更多」菜单与底部悬浮操作栏共用的回复动作。
     val replyAction: (() -> Unit)? = if (onlyPostId == null && !mock && onPostAction != null) {
         val target = first ?: topic.id.takeIf { it.isNotEmpty() }?.let { tid ->
@@ -701,6 +708,7 @@ fun TopicDetailsScreen(
                 onRefresh = { dataSource.refresh(animated = true) },
                 isFavorite = favoredOverride ?: topic.isFavored,
                 onToggleFavorite = toggleFavoriteAction,
+                visible = !replyEditorOpen,
             )
         },
     ) { padding ->
@@ -1985,6 +1993,7 @@ private enum class TopicToolbarAction { Reply, Refresh, Favorite }
 @Composable
 private fun TopicActionToolbar(
     modifier: Modifier = Modifier,
+    visible: Boolean = true,
     onReply: (() -> Unit)?,
     onRefresh: () -> Unit,
     isFavorite: Boolean,
@@ -2035,6 +2044,7 @@ private fun TopicActionToolbar(
                 TopicToolbarAction.Favorite -> onToggleFavorite?.invoke()
             }
         },
+        visible = visible,
         renderer = renderer,
         modifier = modifier.imePadding(),
     )

@@ -34,7 +34,8 @@ sealed interface UpdateState {
     data object Checking : UpdateState
 
     /** The running build is the latest release. */
-    data class UpToDate(val version: String) : UpdateState
+    /** [release] 是本次查到的最新 Release（已是最新时用它展示版本日志）。 */
+    data class UpToDate(val version: String, val release: ReleaseInfo? = null) : UpdateState
 
     data class Available(val release: ReleaseInfo) : UpdateState
 
@@ -47,6 +48,8 @@ sealed interface UpdateState {
         val source: String = "",
         /** 本次是否从上次中断的 `.part` 接着下。 */
         val resumed: Boolean = false,
+        /** 最近一个统计窗口的下载速度（字节/秒），0 表示还没测出来。 */
+        val speed: Long = 0L,
     ) : UpdateState {
         /** `0f..1f`, or `null` while the total is unknown. */
         val fraction: Float?
@@ -116,7 +119,7 @@ class UpdateModel(
                             withContext(Dispatchers.IO) {
                                 downloadDir.listFiles()?.forEach { it.delete() }
                             }
-                            UpdateState.UpToDate(AppUpdate.currentVersion)
+                            UpdateState.UpToDate(AppUpdate.currentVersion, release)
                         }
                 }
                 .onFailure { error ->
@@ -353,7 +356,7 @@ class UpdateModel(
                             windowAt = now
                             windowBytes = 0L
                             _state.value = UpdateState.Downloading(
-                                release, written, total, source.label, append,
+                                release, written, total, source.label, append, speed,
                             )
                             // 还有别的源可试、没下完、且明显过慢 —— 换源，字节保留。
                             if (speed > 0L && speed < AppUpdate.MIN_SPEED_BPS) {

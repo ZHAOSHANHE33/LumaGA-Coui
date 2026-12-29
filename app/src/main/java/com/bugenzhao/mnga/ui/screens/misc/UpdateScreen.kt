@@ -1,29 +1,34 @@
 package com.bugenzhao.mnga.ui.screens.misc
 
-import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,29 +36,31 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bugenzhao.mnga.App
 import com.bugenzhao.mnga.BuildConfig
-import com.bugenzhao.mnga.model.UpdateModel
 import com.bugenzhao.mnga.model.UpdateState
 import com.bugenzhao.mnga.ui.coui.AppScaffold
 import com.bugenzhao.mnga.ui.coui.AppTopAppBar
 import com.bugenzhao.mnga.ui.nav.Navigator
 import com.bugenzhao.mnga.util.L
+import java.util.Locale
 
 /**
- * 检查更新页面（设置 → 检查更新）。
+ * 软件更新页。
  *
- * 参考 NetMusic 的实现：进入页面即自动检查，把「当前版本 / 发现新版本 /
- * 更新内容 / 下载进度 / 安装」都摊在一张可滚动的页面里，而不是用弹窗。
- * 这样既和 NetMusic 的体验一致，也彻底避开了 COUI Dialog 在两个页面各挂
- * 一份时同时弹出导致的崩溃。
+ * 布局对齐 md3music 的更新页（也是 PUI 安装器 OTA 页的样式）：
+ * 顶部一张渐变横幅卡片，下面是版本信息卡、更新日志卡，底部固定三颗圆形动作
+ * —— 检查更新 / 下载（或安装）/ GitHub。下载中在日志卡下方显示进度条，
+ * 带下载速度。
  *
  * [App.update] 是 app 作用域单例，下载在页面退出后仍会继续，回来进度还在。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpdateScreen(navigator: Navigator) {
     val context = LocalContext.current
@@ -67,215 +74,255 @@ fun UpdateScreen(navigator: Navigator) {
 
     BackHandler { navigator.pop() }
 
-    fun bytes(value: Long): String = Formatter.formatShortFileSize(context, value)
+    // 页面里能拿到的 ReleaseInfo（决定「最新版本」与「更新日志」显示什么）。
+    val release = when (val s = state) {
+        is UpdateState.Available -> s.release
+        is UpdateState.Downloading -> s.release
+        is UpdateState.Downloaded -> s.release
+        is UpdateState.NeedsInstallPermission -> s.release
+        is UpdateState.UpToDate -> s.release
+        is UpdateState.Failed -> s.release
+        else -> null
+    }
+    val hasUpdate = state is UpdateState.Available ||
+        state is UpdateState.Downloading ||
+        state is UpdateState.Downloaded ||
+        state is UpdateState.NeedsInstallPermission
+
+    val statusText = when (state) {
+        is UpdateState.Idle, is UpdateState.Checking -> "检查中…"
+        is UpdateState.UpToDate -> "已是最新"
+        is UpdateState.Available -> "发现新版本"
+        is UpdateState.Downloading -> "下载中"
+        is UpdateState.Downloaded -> "已下载，待安装"
+        is UpdateState.NeedsInstallPermission -> "需要安装权限"
+        is UpdateState.Failed -> "检查失败"
+    }
+
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val downloading = state as? UpdateState.Downloading
 
     AppScaffold(
         topBar = {
             AppTopAppBar(
-                title = { Text(L.str(context, "Check for Updates")) },
+                title = { Text("软件更新") },
                 navigationIcon = {
                     IconButton(onClick = { navigator.pop() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = null,
-                        )
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                     }
                 },
             )
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(padding)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // 版本状态卡片
-            Card(
-                modifier = Modifier.fillMaxWidth(),
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 12.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    InfoRow("当前版本", "v${BuildConfig.VERSION_NAME}")
+                UpdateBanner(dark = dark)
 
-                    when (val current = state) {
-                        is UpdateState.Idle, is UpdateState.Checking -> Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Text(
-                                "  正在检查…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                InfoCard(
+                    current = "v${BuildConfig.VERSION_NAME}",
+                    latest = release?.version?.let { "v$it" },
+                    status = statusText,
+                )
 
-                        is UpdateState.UpToDate -> Text(
-                            "已是最新版本",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                val notes = release?.notes.orEmpty()
+                if (notes.isNotBlank()) {
+                    NotesCard(
+                        title = if (hasUpdate) "更新日志" else "当前版本日志",
+                        notes = notes,
+                    )
+                }
 
-                        is UpdateState.Available -> Column(
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                "发现新版本 v${current.release.version}",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            val meta = buildList {
-                                if (current.release.apkSize > 0) add(bytes(current.release.apkSize))
-                            }.joinToString(" · ")
-                            if (meta.isNotBlank()) {
-                                Text(
-                                    meta,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                if (state is UpdateState.Failed) {
+                    Text(
+                        (state as UpdateState.Failed).message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
 
-                        is UpdateState.Downloading -> Text(
-                            "正在下载 ${((current.fraction ?: 0f) * 100).toInt()}%",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                // 下载进度：进度条 + 已下/总量 + 下载速度
+                if (downloading != null) {
+                    DownloadProgress(downloading)
+                }
 
-                        is UpdateState.Downloaded -> Text(
-                            "新版本 v${current.release.version} 已下载完成",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                if (state is UpdateState.NeedsInstallPermission) {
+                    Text(
+                        "需要在系统设置里允许「安装未知应用」，授权后回到这里再点一次安装。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
 
-                        is UpdateState.NeedsInstallPermission -> Text(
-                            "需要先允许安装未知应用",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                Text(
+                    "本更新来自项目的 GitHub Releases。首次安装需在系统设置里允许「安装未知应用」，最后一步的安装确认需要你手动点按。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
 
-                        is UpdateState.Failed -> Text(
-                            current.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
+            // 底部三颗圆形动作：检查更新 / 下载或安装 / GitHub
+            UpdateActions(
+                checking = state is UpdateState.Checking || state is UpdateState.Idle,
+                downloading = downloading,
+                canDownload = state is UpdateState.Available,
+                canInstall = state is UpdateState.Downloaded || state is UpdateState.NeedsInstallPermission,
+                busy = model.isBusy,
+                onCheck = { model.check(force = true) },
+                onDownload = {
+                    val r = (state as? UpdateState.Available)?.release ?: return@UpdateActions
+                    if (model.canInstall()) model.download(r) else model.openInstallPermissionSettings()
+                },
+                onInstall = {
+                    val r = (state as? UpdateState.Downloaded) ?: return@UpdateActions
+                    if (model.canInstall()) model.install(r.release, r.file)
+                    else model.openInstallPermissionSettings()
+                },
+                onGitHub = {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://github.com/ZHAOSHANHE33/LumaGA-Coui"),
+                            ),
                         )
                     }
-                }
-            }
+                },
+            )
+        }
+    }
+}
 
-            // 更新内容：直接摊在页面里（release body 是纯文本）， NetMusic 同款。
-            val notesRelease = when (val current = state) {
-                is UpdateState.Available -> current.release
-                is UpdateState.Downloading -> current.release
-                is UpdateState.Downloaded -> current.release
-                is UpdateState.NeedsInstallPermission -> current.release
-                is UpdateState.Failed -> current.release
-                else -> null
-            }
-            if (notesRelease != null && notesRelease.notes.isNotBlank()) {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            "更新内容",
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            notesRelease.notes.take(2000),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+/** 顶部渐变横幅：应用名放在左下角，和 md3music 的更新页一致。 */
+@Composable
+private fun UpdateBanner(dark: Boolean) {
+    val colors = if (dark) {
+        listOf(Color(0xFF273B63), Color(0xFF35548A), MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+    } else {
+        listOf(Color(0xFFEDF6E2), Color(0xFFD8EDCB), Color(0xFFC4E2B7))
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(2f)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(colors)),
+    ) {
+        Text(
+            "LumaGA COUI",
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 18.dp),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = if (dark) Color.White else Color(0xFF22262B),
+        )
+    }
+}
 
-            // 下载进度
-            val progress = state as? UpdateState.Downloading
-            if (progress != null) {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        val fraction = progress.fraction
-                        if (fraction != null) {
-                            LinearProgressIndicator(
-                                progress = { fraction },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        } else {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                        }
-                        Text(
-                            buildString {
-                                append("${((fraction ?: 0f) * 100).toInt()}%  ·  ")
-                                append("${bytes(progress.downloaded)} / ${bytes(progress.total)}")
-                                if (progress.source.isNotBlank()) {
-                                    append("  ·  来源 ${progress.source}")
-                                }
-                                if (progress.resumed) append("  ·  接着上次继续")
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+/** 版本信息卡：当前版本 / 最新版本 / 状态。 */
+@Composable
+private fun InfoCard(current: String, latest: String?, status: String) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 18.dp),
+    ) {
+        InfoRow("当前版本", current)
+        if (latest != null) {
+            Row(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)))
+            InfoRow("最新版本", latest)
+        }
+        Row(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)))
+        InfoRow("状态", status)
+    }
+}
 
-            // 主操作按钮
-            when (val current = state) {
-                is UpdateState.Downloaded -> Button(
-                    onClick = {
-                        if (!model.canInstall()) model.openInstallPermissionSettings()
-                        else model.install(current.release, current.file)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("安装新版本") }
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
 
-                is UpdateState.NeedsInstallPermission -> Button(
-                    onClick = {
-                        if (!model.canInstall()) model.openInstallPermissionSettings()
-                        else model.install(current.release, current.file)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("安装新版本") }
+@Composable
+private fun NotesCard(title: String, notes: String) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            notes.trim().take(2000).ifEmpty { "该版本没有填写更新说明" },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
 
-                is UpdateState.Available -> Button(
-                    onClick = {
-                        if (model.canInstall()) model.download(current.release)
-                        else model.openInstallPermissionSettings()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null)
-                    Text("  下载 v${current.release.version}")
-                }
-
-                else -> {}
-            }
-
-            OutlinedButton(
-                onClick = { model.check(force = true) },
-                enabled = !model.isBusy,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = null)
-                Text("  重新检查")
-            }
-
+/** 下载进度：源 + 百分比 + 进度条 + 已下/总量 + 速度。 */
+@Composable
+private fun DownloadProgress(s: UpdateState.Downloading) {
+    val fraction = s.fraction
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "本更新来自项目的 GitHub Releases。首次安装需在系统设置里允许「安装未知应用」，最后一步的安装确认需要你手动点按。",
+                if (s.source.isNotBlank()) "下载源：${s.source}" else "正在下载",
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "${((fraction ?: 0f) * 100).toInt()}%",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            )
+        }
+        if (fraction != null) {
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        val detail = buildString {
+            if (s.downloaded > 0) {
+                append("${formatBytes(s.downloaded)} / ${formatBytes(s.total)}")
+            }
+            if (s.speed > 0) {
+                if (isNotEmpty()) append(" · ")
+                append(formatSpeed(s.speed))
+            }
+        }
+        if (detail.isNotEmpty()) {
+            Text(
+                detail,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -283,18 +330,123 @@ fun UpdateScreen(navigator: Navigator) {
     }
 }
 
+/** 底部三颗圆形动作：检查更新 / 下载（或安装）/ GitHub。 */
 @Composable
-private fun InfoRow(label: String, value: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
+private fun UpdateActions(
+    checking: Boolean,
+    downloading: UpdateState.Downloading?,
+    canDownload: Boolean,
+    canInstall: Boolean,
+    busy: Boolean,
+    onCheck: () -> Unit,
+    onDownload: () -> Unit,
+    onInstall: () -> Unit,
+    onGitHub: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircleAction(
+            label = if (checking) "检查中…" else "检查更新",
+            icon = Icons.Filled.Refresh,
+            filled = true,
+            enabled = !busy,
+            onClick = onCheck,
         )
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Spacer(Modifier.width(36.dp))
+        when {
+            downloading != null -> CircleAction(
+                label = if (downloading.downloaded > 0) {
+                    "${((downloading.fraction ?: 0f) * 100).toInt()}%"
+                } else {
+                    "连接中"
+                },
+                icon = Icons.Filled.Download,
+                filled = true,
+                enabled = false,
+                onClick = {},
+            )
+            canInstall -> CircleAction(
+                label = "安装更新",
+                icon = Icons.Filled.SystemUpdate,
+                filled = true,
+                enabled = true,
+                onClick = onInstall,
+            )
+            else -> CircleAction(
+                label = "下载更新",
+                icon = Icons.Filled.Download,
+                filled = false,
+                enabled = canDownload,
+                onClick = onDownload,
+            )
+        }
+        Spacer(Modifier.width(36.dp))
+        CircleAction(
+            label = "GitHub",
+            icon = Icons.Outlined.Code,
+            filled = false,
+            enabled = true,
+            onClick = onGitHub,
         )
     }
 }
+
+@Composable
+private fun CircleAction(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    filled: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val bg = when {
+        !enabled -> scheme.surfaceContainerHighest.copy(alpha = 0.55f)
+        filled -> scheme.primary.copy(alpha = 0.22f)
+        else -> scheme.surfaceContainerLow.copy(alpha = 0.75f)
+    }
+    val tint = when {
+        !enabled -> scheme.onSurfaceVariant.copy(alpha = 0.45f)
+        filled -> scheme.primary
+        else -> scheme.onSurface
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .size(60.dp)
+                .clip(CircleShape)
+                .background(bg)
+                .clickable(enabled = enabled, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(25.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (enabled) scheme.onSurface else scheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> String.format(Locale.US, "%d KB", bytes / 1024L)
+    else -> "$bytes B"
+}
+
+private fun formatSpeed(bps: Long): String = when {
+    bps >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB/s", bps / (1024.0 * 1024.0))
+    bps >= 1024L -> String.format(Locale.US, "%d KB/s", bps / 1024L)
+    else -> "$bps B/s"
+}
+
+/** 判断当前是否深色：用背景色亮度。 */
+private fun Color.luminance(): Float =
+    0.2126f * red + 0.7152f * green + 0.0722f * blue
