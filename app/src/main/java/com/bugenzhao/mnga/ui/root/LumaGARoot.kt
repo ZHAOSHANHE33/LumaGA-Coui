@@ -51,6 +51,7 @@ import com.bugenzhao.mnga.ui.screens.user.UserProfileScreen
 import com.bugenzhao.mnga.ui.screens.user.BlockedUsersScreen
 import com.bugenzhao.mnga.ui.theme.LumaGATheme
 import com.bugenzhao.mnga.model.appScope
+import com.itos.coui.menu.ProvideCouiMenuBackdrop
 import kotlinx.coroutines.flow.filter
 
 /** Root composable: theme, navigation stack and global overlays. */
@@ -75,14 +76,26 @@ fun LumaGARoot(onNewIntent: (android.content.Intent) -> Unit) {
         // and without a solid layer beneath them the (always light) window
         // background flashes white in dark mode.
         //
-        // 注：这里原本套了一层 COUI 的 ProvideCouiMenuBackdrop 来提供窗口背景源
-        // （弹窗/面板的玻璃材质依赖它）。但该源会被离屏录制一次，和 Dialog、
-        // WebView 登录页共存时不稳定，先移除；需要玻璃材质时再单独接回来，
-        // 并确保弹窗不复用主窗口的源。
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            NavigationHost(navigator, editor)
+        // 窗口背景源：COUI 的弹窗、底部面板和菜单都绘制在各自的独立窗口里，
+        // 要拿到玻璃材质就得采样宿主窗口的内容。官方接法是在根部挂一次
+        // ProvideCouiMenuBackdrop，并把源挂到一个铺满视口、带不透明底色的
+        // 正文节点上（COUI 的 Scaffold 不提供窗口源）。
+        //
+        // 源只挂在 Surface 上，GlobalOverlays 作为它的兄弟节点绘制，不进入
+        // 采样区 —— 内置浏览器是独立的 WebView 合成层，录进背景源既没有
+        // 意义也会让采样结果不可靠。
+        //
+        // isolateContent = false 让窗口空闲时不必整窗离屏，只有弹窗/面板真正
+        // 消费材质时才临时离屏，这是官方 demo 的接法。
+        ProvideCouiMenuBackdrop(isolateContent = false) { windowSource ->
+            Surface(
+                Modifier.fillMaxSize().then(windowSource),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                NavigationHost(navigator, editor)
+            }
+            GlobalOverlays(navigator, editor)
         }
-        GlobalOverlays(navigator, editor)
 
         // Pasteboard deep-link handling: when the newest clipboard entry is a
         // navigable NGA/LumaGA link that has not been jumped to yet, navigate

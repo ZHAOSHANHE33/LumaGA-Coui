@@ -2,11 +2,10 @@ package com.bugenzhao.mnga.ui.coui
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import com.itos.coui.dialog.CouiDialogAction
-import com.itos.coui.dialog.CouiDialogActionStyle
 import com.itos.coui.dialog.CouiDialogDefaults
 import com.itos.coui.dialog.Dialog
+import com.itos.coui.menu.rememberCouiWindowBackdrop
 import com.itos.coui.theme.CouiTheme
 
 /**
@@ -16,14 +15,12 @@ import com.itos.coui.theme.CouiTheme
  * 和 Material 3 `AlertDialog` 的 composable 插槽不是一一对应，所以这里做一层收敛：
  * 业务侧只声明文案与回调，排版、圆角、按压反馈都交给 COUI。
  *
- * 两处必要的适配：
+ * 主操作配色：COUI 17.0 起 `CouiDialogAction` 省略 `colors` 时会自动跟随主题
+ * 填色，不再像早期 alpha 版那样强制要求调用方传色，所以这里不需要再补配色。
  *
- * 1. **Primary 样式必须带配色**。COUI 的 `CouiDialogAction` 构造函数里有
- *    `require(style != Primary || colors != null)`，缺 colors 会直接抛
- *    IllegalArgumentException。这里统一补，调用方只写 `style = Primary` 就行。
- * 2. **不启用玻璃材质**。COUI 要求窗口背景源「单节点专源，禁止跨窗复用」，
- *    而弹窗绘制在独立窗口里，把主窗口的源传进来会触发采样冲突。所以固定用
- *    纯色圆角卡片；想要材质，需要为弹窗单独建立一份不共享的源。
+ * 玻璃材质：弹窗绘制在独立窗口里，材质依赖宿主窗口的采样源。源由根部的
+ * `ProvideCouiMenuBackdrop` 提供，这里通过 `rememberCouiWindowBackdrop()` 取用；
+ * 取不到源（没有挂背景源或系统版本不够）时自动退回纯色卡片，不会崩。
  */
 @Composable
 fun AppDialog(
@@ -36,25 +33,22 @@ fun AppDialog(
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val dark = CouiTheme.isDark
-    val accent = CouiTheme.colorSchemeFor(dark).accent
+    val windowBackdrop = rememberCouiWindowBackdrop()
+    val material = if (windowBackdrop != null && CouiDialogDefaults.isMaterialSupported()) {
+        CouiDialogDefaults.material(dark)
+    } else {
+        null
+    }
     Dialog(
         onDismissRequest = onDismissRequest,
-        confirmAction = confirmAction.withPrimaryColors(accent),
+        confirmAction = confirmAction,
         title = title,
         message = message,
-        dismissAction = dismissAction?.withPrimaryColors(accent),
-        neutralAction = neutralAction?.withPrimaryColors(accent),
+        dismissAction = dismissAction,
+        neutralAction = neutralAction,
         dark = dark,
-        material = null,
-        backdrop = null,
+        material = material,
+        backdrop = windowBackdrop,
         content = content,
     )
 }
-
-/** 给 Primary 样式补上宿主配色，其余样式原样返回。 */
-private fun CouiDialogAction.withPrimaryColors(accent: Color): CouiDialogAction =
-    if (style == CouiDialogActionStyle.Primary && colors == null) {
-        copy(colors = CouiDialogDefaults.primaryActionColors(accent))
-    } else {
-        this
-    }

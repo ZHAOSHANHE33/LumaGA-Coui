@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.bugenzhao.mnga"
-    // COUI 0.0.1-alpha17 requires compileSdk 37 with minor API level 1, and
+    // COUI 17.0.2 requires compileSdk 37 with minor API level 1, and
     // declares AGP 9.1.0 as its floor.
     compileSdk {
         version = release(37) {
@@ -31,9 +31,9 @@ android {
         applicationId = "com.bugenzhao.mnga"
         minSdk = 36
         targetSdk = 37
-        versionCode = 10126
+        versionCode = 10127
         // 带后缀便于一眼区分是自编的 COUI 版本，而不是商店/官方原版
-        versionName = "1.1.26-coui"
+        versionName = "1.1.27-coui"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

@@ -5,7 +5,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import com.itos.coui.dialog.CouiDialogDefaults
+import com.itos.coui.menu.rememberCouiWindowBackdrop
 import com.itos.coui.sheet.BottomSheet
+import com.itos.coui.sheet.CouiSheetDefaults
+import com.itos.coui.theme.CouiTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -22,6 +26,10 @@ import kotlinx.coroutines.launch
  *
  * 延迟值是保守估计（COUI 的退场动效经 Spring 收敛），宁可让宿主晚 300ms 卸载，
  * 也不要让面板"啪"地消失。
+ *
+ * 玻璃材质：面板绘制在独立窗口里，材质依赖宿主窗口的采样源。源由根部的
+ * `ProvideCouiMenuBackdrop` 提供，这里通过 `rememberCouiWindowBackdrop()` 取用；
+ * 取不到源（没有挂背景源或系统版本不够）时退回纯色面板，不会崩。
  */
 @Composable
 fun AppBottomSheet(
@@ -30,13 +38,18 @@ fun AppBottomSheet(
 ) {
     val visible = remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
+    val dark = CouiTheme.isDark
+    val windowBackdrop = rememberCouiWindowBackdrop()
+    val material = if (windowBackdrop != null && CouiDialogDefaults.isMaterialSupported()) {
+        CouiSheetDefaults.material(dark)
+    } else {
+        null
+    }
 
     BottomSheet(
         visible = visible,
-        // 显式关掉玻璃材质：面板绘制在独立窗口里，而 COUI 要求窗口背景源
-        // 「单节点专源、禁止跨窗复用」，复用主窗口的源会触发采样冲突。
-        // 想要材质需要单独建一份源，不适合在通用适配层里统一做。
-        material = null,
+        material = material,
+        backdrop = windowBackdrop,
         onDismissRequest = {
             if (visible.value) {
                 visible.value = false

@@ -4,7 +4,7 @@
 业务逻辑、Rust 后端与数据层完全未改动。
 
 - 基线版本：LumaGA 1.1.19（commit e8d6ffe）
-- COUI 版本：`io.github.itoseo:coui:0.0.1-alpha17`（Maven Central）
+- COUI 版本：`io.github.itoseo:coui:17.0.2`（Maven Central；2026-12-29 从 `0.0.1-alpha17` 升级而来）
 - 目标设备：Android 16 及以上（本机为 Android 17）
 
 ---
@@ -136,16 +136,16 @@ ABI 的 `libBugly*.so`（约 1.4 MB），`abiFilters` 之后一并只剩 arm64 �
 1. **本机只验证到编译阶段，没有走完打包**。开发机（无 Android Studio、C 盘空间紧张）
    借助临时工具链跑到了 `:app:compileReleaseKotlin` **通过**，说明代码与 API 用法正确；
    后续的 dex 合并阶段在这台机器上耗时过长，已转云端编译。云端构建步骤见 `CLOUD-BUILD.md`。
-2. **玻璃材质默认没启用**。COUI 的弹窗/面板材质需要「窗口级背景源」，要在根部挂
-   `ProvideCouiMenuBackdrop`。当前 `AppDialog` 会在没有源时自动退回纯色圆角卡片，
-   不会崩。想启用材质，在 `LumaGARoot` 最外层包一层即可。
+2. **玻璃材质已在 1.1.27-coui 启用**。COUI 的弹窗/面板材质需要「窗口级背景源」，
+   根部按官方接法挂了 `ProvideCouiMenuBackdrop`（`isolateContent = false`，与官方 demo 一致），
+   源挂在带不透明底色的正文节点上。取不到源或系统版本不满足时，`AppDialog` /
+   `AppBottomSheet` 会自动退回纯色卡片/面板，不会崩。
 3. **顶栏模糊需要真机确认**。ColorOS 对 AOSP 的模糊/轮廓光有自己的一套实现，
    模拟器和真机表现可能不同。
-4. **ModalBottomSheet 仍是 Material 3**（共 4 处：发帖编辑器、楼层操作、跳页选择器、签名编辑）。
-   COUI 的 `BottomSheet` 要求 `MutableState<Boolean>` 驱动可见性，与现有 `sheetState` 模型
-   不同，改动面比收益大，暂时保留。这些面板的配色已随新主题变化，只是没有玻璃材质。
-5. `DropdownMenu` / `SegmentedButton` / `Slider` / `PullToRefresh` 同样保留 Material 3，
-   配色跟随 COUI 色板。
+4. **`DropdownMenu` / `SegmentedButton` / `Slider` / `PullToRefresh` 同样保留 Material 3**，
+   配色跟随 COUI 色板。其中 COUI 已在 17.0.x 补齐 `Slider` 触感反馈开关、
+   `SegmentedControl` 独立源与低版本分支，但切换组件本身涉及交互模型改动，
+   仍按「风险高于收益」暂缓。
 
 ---
 
@@ -153,9 +153,9 @@ ABI 的 `libBugly*.so`（约 1.4 MB），`abiFilters` 之后一并只剩 arm64 �
 
 | 优化项 | 状态 | 说明 |
 | --- | --- | --- |
-| 1. 窗口背景源 | **已完成** | `LumaGARoot` 根部挂了 `ProvideCouiMenuBackdrop`，弹窗与底部面板的玻璃材质有了采样来源 |
+| 1. 窗口背景源 | **已完成** | `LumaGARoot` 根部挂了 `ProvideCouiMenuBackdrop(isolateContent = false)`，弹窗与底部面板的玻璃材质有了采样来源；源只挂在不透明正文节点上，全局浮层（含内置浏览器）不进采样区 |
 | 2. 底部面板 | **已完成** | 新增 `AppBottomSheet`，4 处 `ModalBottomSheet` 全部换成 COUI 面板，并保留退场动画 |
-| 3. R8 压缩 | **已配置未启用** | 规则写完，本机跑不完 dex 优化，建议在云端打开 |
+| 3. R8 压缩 | **已启用** | 代码压缩与资源压缩均已开启，APK 体积从约 37 MB 降至约 25 MB；编译已完全迁移到 GitHub Actions |
 | 4. 菜单 | **未做** | COUI `Menu` 是数据驱动（`List<CouiMenuItem<T>>`），与现有 9 处 `DropdownMenu` 的 composable 槽结构差异太大，风险高于收益，暂时保留 Material 3 |
 
 第 4 项如果要做，得把每个菜单从"在 composable 里逐个塞 `DropdownMenuItem`"改写成
