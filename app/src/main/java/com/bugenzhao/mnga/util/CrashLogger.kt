@@ -107,7 +107,12 @@ object CrashLogger {
             resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
         }.getOrNull() ?: return null
         return try {
-            val out = resolver.openOutputStream(uri) ?: return null
+            val out = resolver.openOutputStream(uri)
+            if (out == null) {
+                // 打不开输出流时清掉刚插入的 IS_PENDING 条目，避免相册/下载里留僵尸占位。
+                runCatching { resolver.delete(uri, null, null) }
+                return null
+            }
             out.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)

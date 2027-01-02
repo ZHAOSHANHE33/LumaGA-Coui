@@ -31,6 +31,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,6 +43,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bugenzhao.mnga.App
 import com.bugenzhao.mnga.BuildConfig
 import com.bugenzhao.mnga.model.UpdateState
@@ -72,6 +76,16 @@ fun UpdateScreen(navigator: Navigator) {
         if (model.state.value is UpdateState.Idle) model.check()
     }
 
+    // 从系统「安装未知应用」设置页授权返回时，自动继续拉起安装器，不用再手点一次。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, model) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) model.resumeInstallIfNeeded()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     BackHandler { navigator.pop() }
 
     // 页面里能拿到的 ReleaseInfo（决定「最新版本」与「更新日志」显示什么）。
@@ -96,7 +110,8 @@ fun UpdateScreen(navigator: Navigator) {
         is UpdateState.Downloading -> "下载中"
         is UpdateState.Downloaded -> "已下载，待安装"
         is UpdateState.NeedsInstallPermission -> "需要安装权限"
-        is UpdateState.Failed -> "检查失败"
+        // 区分「查不到新版本」和「下载/安装出错」：带 release 的失败发生在下载阶段。
+        is UpdateState.Failed -> if ((state as UpdateState.Failed).release != null) "下载失败" else "检查失败"
     }
 
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -155,7 +170,7 @@ fun UpdateScreen(navigator: Navigator) {
 
                 if (state is UpdateState.NeedsInstallPermission) {
                     Text(
-                        "需要在系统设置里允许「安装未知应用」，授权后回到这里再点一次安装。",
+                        "安装包已下载并校验通过。请在系统设置里允许 LumaGA「安装未知应用」，授权后返回此页会自动拉起安装；也可以点下方「安装更新」重试。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp),
@@ -179,13 +194,24 @@ fun UpdateScreen(navigator: Navigator) {
                 busy = model.isBusy,
                 onCheck = { model.check(force = true) },
                 onDownload = {
+                    // 先下载再谈权限：安装权限到安装那一步再引导，别让用户还没下包就被踢去设置页。
                     val r = (state as? UpdateState.Available)?.release ?: return@UpdateActions
-                    if (model.canInstall()) model.download(r) else model.openInstallPermissionSettings()
+                    model.download(r)
                 },
                 onInstall = {
-                    val r = (state as? UpdateState.Downloaded) ?: return@UpdateActions
-                    if (model.canInstall()) model.install(r.release, r.file)
-                    else model.openInstallPermissionSettings()
+                    val pending = when (val s = state) {
+                        is UpdateState.Downloaded -> s.release to s.file
+                        is UpdateState.NeedsInstallPermission -> s.release to s.file
+                        else -> return@UpdateActions
+                    }
+                    if (model.canInstall()) {
+                        model.install(pending.first, pending.second)
+                    } else {
+                        // install() 发现没权限会切到 NeedsInstallPermission（授权返回后好自动续装），
+                        // 随后直接带用户去系统设置页开启。
+                        model.install(pending.first, pending.second)
+                        model.openInstallPermissionSettings()
+                    }
                 },
                 onGitHub = {
                     runCatching {

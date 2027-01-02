@@ -62,7 +62,8 @@ fun AppBottomSheet(
             if (visible.value) {
                 visible.value = false
                 scope.launch {
-                    delay(300)
+                    // COUI BottomSheet 退场是弹簧动画（约 300ms 上下），留足 420ms 再卸载宿主。
+                    delay(420)
                     onDismissRequest()
                 }
             }

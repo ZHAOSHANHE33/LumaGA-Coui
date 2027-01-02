@@ -45,10 +45,12 @@ class NotificationModel(scope: CoroutineScope) {
 
     init {
         // Poll: 10 s in debug, 60 s in release; immediate first tick.
+        // 只在 App 前台时轮询：退到后台后不再周期性唤醒 NGA 接口，回前台由
+        // LumaGAApplication 的 onActivityStarted 立即补一次。
         val interval = if (com.bugenzhao.mnga.BuildConfig.DEBUG) 10_000L else 60_000L
         scope.launch {
             while (true) {
-                refreshNotis()
+                if (com.bugenzhao.mnga.App.isForeground) refreshNotis()
                 delay(interval)
             }
         }

@@ -103,6 +103,17 @@ class UpdateModel(
     /** 系统是否允许本应用发起安装（"安装未知应用"权限）。 */
     fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
 
+    /**
+     * 用户从系统「安装未知应用」设置页授权返回后调用：只要待安装包还在、
+     * 权限已经拿到，就自动拉起安装器，不必再手点一次「安装更新」。
+     */
+    fun resumeInstallIfNeeded() {
+        val pending = _state.value as? UpdateState.NeedsInstallPermission ?: return
+        if (context.packageManager.canRequestPackageInstalls()) {
+            install(pending.release, pending.file)
+        }
+    }
+
     /** [force] 用于页面里的「重新检查」：即使上次结果还在也重新拉一次。 */
     fun check(force: Boolean = false) {
         if (isBusy) return
@@ -153,6 +164,10 @@ class UpdateModel(
      * installs yet, so the caller can walk the user through Settings.
      */
     fun install(release: ReleaseInfo, file: File) {
+        if (!file.exists()) {
+            _state.value = UpdateState.Failed("安装包已不存在，请重新下载", release)
+            return
+        }
         if (!context.packageManager.canRequestPackageInstalls()) {
             _state.value = UpdateState.NeedsInstallPermission(release, file)
             return
@@ -166,6 +181,12 @@ class UpdateModel(
             )
         }
         runCatching { context.startActivity(intent) }
+            .onSuccess {
+                // 安装器已经拉起：回到「已下载，待安装」，权限提示随之消失。
+                if (_state.value is UpdateState.NeedsInstallPermission) {
+                    _state.value = UpdateState.Downloaded(release, file)
+                }
+            }
             .onFailure { _state.value = UpdateState.Failed(it.readableMessage(), release) }
     }
 
@@ -229,6 +250,11 @@ class UpdateModel(
                         if (!partial.renameTo(target)) {
                             partial.copyTo(target, overwrite = true)
                             partial.delete()
+                        }
+                        val invalid = verifyApk(target)
+                        if (invalid != null) {
+                            target.delete()
+                            throw IOException(invalid)
                         }
                         return@withContext target
                     }
@@ -386,6 +412,22 @@ class UpdateModel(
 
     private fun isComplete(file: File, expected: Long): Boolean =
         file.exists() && file.length() > 0 && (expected <= 0 || file.length() == expected)
+
+    /**
+     * 下载完成后交给系统安装器之前先自检一遍：APK 必须能被 PackageManager 解析、
+     * 且包名与本应用一致。镜像返回的截断页 / 错误页即使凑够字节数也过不了这一关。
+     * 通过返回 null，否则返回给用户看的原因。
+     */
+    @Suppress("DEPRECATION")
+    private fun verifyApk(file: File): String? {
+        val info = runCatching {
+            context.packageManager.getPackageArchiveInfo(file.path, 0)
+        }.getOrNull() ?: return "安装包校验失败（无法解析，可能下载到了错误页面）"
+        if (info.packageName != context.packageName) {
+            return "安装包校验失败（包名不匹配：${info.packageName}）"
+        }
+        return null
+    }
 
     private fun Throwable.readableMessage(): String =
         message?.takeIf { it.isNotBlank() } ?: this::class.java.simpleName

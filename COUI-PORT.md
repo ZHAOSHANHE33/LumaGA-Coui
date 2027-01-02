@@ -4,7 +4,7 @@
 业务逻辑、Rust 后端与数据层完全未改动。
 
 - 基线版本：LumaGA 1.1.19（commit e8d6ffe）
-- COUI 版本：`io.github.itoseo:coui:17.0.2`（Maven Central；2026-12-29 从 `0.0.1-alpha17` 升级而来）
+- COUI 版本：`io.github.itoseo:coui:17.0.3`（Maven Central；2026-12-29 从 `0.0.1-alpha17` 升级到 `17.0.2`，2027-01-03 升级到 `17.0.3`）
 - 目标设备：Android 16 及以上（本机为 Android 17）
 
 ---

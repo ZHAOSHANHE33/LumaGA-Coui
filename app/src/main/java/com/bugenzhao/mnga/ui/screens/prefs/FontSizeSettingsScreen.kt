@@ -18,12 +18,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,6 +40,8 @@ import com.bugenzhao.mnga.protos.datamodel.Subject
 import com.bugenzhao.mnga.protos.datamodel.Topic
 import com.bugenzhao.mnga.protos.datamodel.UserName
 import com.bugenzhao.mnga.ui.components.GroupedList
+import com.bugenzhao.mnga.ui.coui.AppScaffold
+import com.bugenzhao.mnga.ui.coui.AppTopAppBar
 import com.bugenzhao.mnga.ui.post.PostContent
 import com.bugenzhao.mnga.ui.screens.topiclist.TopicRow
 import com.bugenzhao.mnga.ui.theme.FontScale
@@ -113,9 +113,9 @@ fun FontSizeSettingsScreen(onDismiss: () -> Unit) {
             .build()
     }
 
-    Scaffold(
+    AppScaffold(
         topBar = {
-            TopAppBar(
+            AppTopAppBar(
                 title = { Text(L.str(context, "Font Size")) },
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {

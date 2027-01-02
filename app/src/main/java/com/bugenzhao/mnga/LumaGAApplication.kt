@@ -30,6 +30,9 @@ import kotlinx.coroutines.launch
 /** Application-scoped singletons, mirroring the SwiftUI environment objects. */
 object App {
     var appContext: Context? = null
+    /** App 是否至少有一个 Activity 处于前台（onStart..onStop）。后台时暂停通知轮询。 */
+    @Volatile
+    var isForeground: Boolean = false
     lateinit var prefs: PreferencesStorage
     lateinit var authStorage: AuthStorage
     lateinit var blockWords: BlockWordsStorage
@@ -144,10 +147,17 @@ class LumaGAApplication : Application() {
                     }
                 }
 
-                override fun onActivityStarted(activity: android.app.Activity) {}
+                override fun onActivityStarted(activity: android.app.Activity) {
+                    App.isForeground = true
+                    // 回到前台立即补一次通知检查，不用等下一个 60s 周期。
+                    if (App::notis.isInitialized) App.notis.refreshNotis()
+                }
                 override fun onActivityDestroyed(activity: android.app.Activity) {}
                 override fun onActivityPaused(activity: android.app.Activity) {}
-                override fun onActivityStopped(activity: android.app.Activity) {}
+                override fun onActivityStopped(activity: android.app.Activity) {
+                    // 单 Activity 架构：onStop 即 App 离屏；配置变更（如字体缩放重建）不算。
+                    if (!activity.isChangingConfigurations) App.isForeground = false
+                }
                 override fun onActivityCreated(
                     activity: android.app.Activity,
                     savedInstanceState: android.os.Bundle?,

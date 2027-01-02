@@ -12,7 +12,7 @@ annotation = "1.9.1"
 navigationCompose = "2.9.0"
 buglyCrash = "4.1.9"
 buglyNative = "3.9.2"
-coui = "17.0.2"
+coui = "17.0.3"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
