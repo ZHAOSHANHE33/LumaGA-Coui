@@ -49,6 +49,11 @@ object App {
 
     val isInitialized: Boolean
         get() = ::prefs.isInitialized
+
+    /** 通知模型就绪时立即刷新一次（`isInitialized` 只能在声明类内部访问）。 */
+    fun refreshNotificationsIfReady() {
+        if (::notis.isInitialized) notis.refreshNotis()
+    }
 }
 
 class LumaGAApplication : Application() {
@@ -150,7 +155,7 @@ class LumaGAApplication : Application() {
                 override fun onActivityStarted(activity: android.app.Activity) {
                     App.isForeground = true
                     // 回到前台立即补一次通知检查，不用等下一个 60s 周期。
-                    if (App::notis.isInitialized) App.notis.refreshNotis()
+                    App.refreshNotificationsIfReady()
                 }
                 override fun onActivityDestroyed(activity: android.app.Activity) {}
                 override fun onActivityPaused(activity: android.app.Activity) {}
